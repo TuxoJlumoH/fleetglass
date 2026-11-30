@@ -30,6 +30,59 @@ export interface Tab {
 
 export type SplitMode = "none" | "horizontal" | "vertical";
 
+export const SPLIT_RATIO_STORAGE_KEY = "fleetglass.layout.splitRatio";
+export const DEFAULT_SPLIT_RATIO = 50;
+export const MIN_SPLIT_RATIO = 10;
+export const MAX_SPLIT_RATIO = 90;
+
+export interface SetSplitRatioOptions {
+  persist?: boolean;
+}
+
+function storage(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    // Access can throw (e.g. storage disabled); layout then lives for the session only.
+    return null;
+  }
+}
+
+/** Parses stored split ratio; invalid/NaN/out-of-range values fall back to 50. */
+export function parseSplitRatio(raw: string | null): number {
+  if (raw === null) return DEFAULT_SPLIT_RATIO;
+  const trimmed = raw.trim();
+  if (trimmed === "" || trimmed.startsWith("[") || trimmed.startsWith("{")) {
+    return DEFAULT_SPLIT_RATIO;
+  }
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || Number.isNaN(num)) return DEFAULT_SPLIT_RATIO;
+  if (num < MIN_SPLIT_RATIO || num > MAX_SPLIT_RATIO) return DEFAULT_SPLIT_RATIO;
+  return Math.round(num);
+}
+
+/** Clamps a split ratio between 10% and 90%, falling back to 50 on NaN/infinite values. */
+export function clampSplitRatio(ratio: number): number {
+  if (!Number.isFinite(ratio) || Number.isNaN(ratio)) return DEFAULT_SPLIT_RATIO;
+  return Math.min(MAX_SPLIT_RATIO, Math.max(MIN_SPLIT_RATIO, Math.round(ratio)));
+}
+
+function loadSplitRatio(): number {
+  try {
+    return parseSplitRatio(storage()?.getItem(SPLIT_RATIO_STORAGE_KEY) ?? null);
+  } catch {
+    return DEFAULT_SPLIT_RATIO;
+  }
+}
+
+function saveSplitRatio(ratio: number): void {
+  try {
+    storage()?.setItem(SPLIT_RATIO_STORAGE_KEY, String(ratio));
+  } catch {
+    // Quota or disabled storage: keep the in-memory value.
+  }
+}
+
 /** One of the two panes of the split view; "primary" is the only pane while the split is closed. */
 export type PaneId = "primary" | "secondary";
 
@@ -41,6 +94,7 @@ interface LayoutState {
   historyBack: string[];
   historyForward: string[];
   splitMode: SplitMode;
+  splitRatio: number;
   /** View shown in the secondary split pane; independent of the active tab. */
   secondaryView: TabView;
   /** Query state of the secondary pane's resource table (the primary keeps it per tab). */
@@ -69,6 +123,7 @@ interface LayoutState {
   goBack: () => void;
   goForward: () => void;
   setSplitMode: (mode: SplitMode) => void;
+  setSplitRatio: (ratio: number, options?: SetSplitRatioOptions | boolean) => void;
   toggleSplit: (mode?: "horizontal" | "vertical") => void;
   /** Swaps horizontal and vertical; does nothing while the split is closed. */
   toggleSplitOrientation: () => void;
@@ -110,6 +165,7 @@ export const initialLayoutState = {
   historyBack: [] as string[],
   historyForward: [] as string[],
   splitMode: "none" as SplitMode,
+  splitRatio: DEFAULT_SPLIT_RATIO,
   secondaryView: "apps" as TabView,
   secondaryCluster: null as string | null,
   secondaryNamespace: null as string | null,
@@ -121,6 +177,16 @@ export const initialLayoutState = {
 
 export const useLayoutStore = create<LayoutState>()((set, get) => ({
   ...initialLayoutState,
+  splitRatio: loadSplitRatio(),
+  setSplitRatio: (ratio, options) => {
+    const persist =
+      typeof options === "boolean" ? options : (options?.persist ?? true);
+    const clamped = clampSplitRatio(ratio);
+    set({ splitRatio: clamped });
+    if (persist) {
+      saveSplitRatio(clamped);
+    }
+  },
   setSplitMode: (mode) => {
     set(mode === "none" ? { splitMode: mode, activePane: "primary" } : { splitMode: mode });
   },
@@ -335,3 +401,8 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
     }
   },
 }));
+
+/** Test helper: re-reads storage into the store. */
+export function reloadLayoutStore(): void {
+  useLayoutStore.setState({ splitRatio: loadSplitRatio() });
+}
