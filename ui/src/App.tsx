@@ -1,6 +1,9 @@
 import { useEffect, type CSSProperties } from "react";
 import { CommandPalette } from "./components/CommandPalette";
 import { DiffModal } from "./components/DiffModal";
+import { InstallConfirmModal } from "./components/InstallConfirmModal";
+import { ReleaseNotesModal } from "./components/ReleaseNotesModal";
+import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { TabsArea, type TabsAreaProps } from "./components/TabsArea";
@@ -9,6 +12,7 @@ import { useIsAndroid } from "./stores/appInfo";
 import { useCompareStore } from "./stores/compare";
 import { useContextsStore } from "./stores/contexts";
 import { useLayoutStore } from "./stores/layout";
+import { useUpdaterStore } from "./stores/updater";
 import { MobileShell } from "./mobile/MobileShell";
 import { useMobileLayout } from "./mobile/useMobileLayout";
 
@@ -25,11 +29,19 @@ export function App(props: AppProps = {}) {
   useEffect(() => {
     const contexts = useContextsStore.getState();
     if (contexts.clusterGroupsStatus === "idle") void contexts.loadClusterGroups();
+    void useUpdaterStore.getState().init();
   }, []);
   // "pending": an Android phone in landscape is possible but `app_info` has not answered yet;
   // render nothing for that moment instead of flashing the desktop layout.
   if (layout === "pending") return null;
-  return layout === "mobile" ? <MobileShell {...props} /> : <DesktopShell {...props} />;
+  return (
+    <>
+      {layout === "mobile" ? <MobileShell {...props} /> : <DesktopShell {...props} />}
+      <SettingsModal />
+      <ReleaseNotesModal />
+      <InstallConfirmModal />
+    </>
+  );
 }
 
 function DesktopShell(props: AppProps) {

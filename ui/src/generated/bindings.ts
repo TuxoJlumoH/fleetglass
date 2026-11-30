@@ -231,8 +231,14 @@ export const commands = {
 	getUpdateCheckEnabled: () => typedError<boolean, IpcError>(__TAURI_INVOKE("get_update_check_enabled")),
 	/**  Enables or disables the opt-in update check (`P2-10`). */
 	setUpdateCheckEnabled: (enabled: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("set_update_check_enabled", { enabled })),
-	/**  Checks for updates if opted in (`P2-10`). */
-	checkForUpdate: () => typedError<UpdateInfo_Serialize | null, IpcError>(__TAURI_INVOKE("check_for_update")),
+	/**  Checks for updates if opted in or triggered manually (`P2-10`, `05-06`). */
+	checkForUpdate: (manual: boolean | null) => typedError<UpdateInfo_Serialize | null, IpcError>(__TAURI_INVOKE("check_for_update", { manual })),
+	/**
+	 *  Downloads and installs a pending update, then restarts the app (`05-06`).
+	 *  Installs that the updater can't replace (deb, rpm, Homebrew, Android)
+	 *  report "update through your package manager" instead of attempting an install.
+	 */
+	installUpdate: () => typedError<InstallUpdateResult, IpcError>(__TAURI_INVOKE("install_update")),
 	/**  Queries the local action audit log in reverse chronological order with optional filtering. */
 	getAuditLog: (offset: number, limit: number, cluster: string | null, action: string | null) => typedError<AuditLogPage_Serialize, IpcError>(__TAURI_INVOKE("get_audit_log", { offset, limit, cluster, action })),
 	/**  Merges Git-shared team settings from a local YAML file into context settings. */
@@ -1245,6 +1251,14 @@ export type ImportProblem_Serialize =
 /**  The cluster entry has no `server` URL. */
 { type: "noServer" };
 
+/**  Result of an `install_update` command. */
+export type InstallUpdateResult = {
+	/**  Whether the installation succeeded and a restart is ready. */
+	success: boolean,
+	/**  Informational message or package manager instruction. */
+	message: string,
+};
+
 /**
  *  Error returned by every fallible IPC command.
  * 
@@ -2061,18 +2075,40 @@ export type UpdateInfo = UpdateInfo_Serialize | UpdateInfo_Deserialize;
 
 /**  A newer signed release announced by the configured update endpoint. */
 export type UpdateInfo_Deserialize = {
-	/**  Announced version, e.g. `0.5.0`. */
+	/**  Running version of the application, e.g. `0.5.0`. */
+	currentVersion: string,
+	/**  Announced version, e.g. `0.5.1`. */
 	version: string,
 	/**  Release notes from the update manifest, if any. */
 	notes?: string | null,
+	/**  Publication date of the release, if any. */
+	pubDate?: string | null,
+	/**
+	 *  Whether the in-app updater can install this update directly.
+	 *  False for deb, rpm, Homebrew, Android, etc.
+	 */
+	canInstall: boolean,
+	/**  If not directly installable, instruction on how to update (e.g. "Update through your package manager"). */
+	packageManagerInstruction?: string | null,
 };
 
 /**  A newer signed release announced by the configured update endpoint. */
 export type UpdateInfo_Serialize = {
-	/**  Announced version, e.g. `0.5.0`. */
+	/**  Running version of the application, e.g. `0.5.0`. */
+	currentVersion: string,
+	/**  Announced version, e.g. `0.5.1`. */
 	version: string,
 	/**  Release notes from the update manifest, if any. */
 	notes: string | null,
+	/**  Publication date of the release, if any. */
+	pubDate: string | null,
+	/**
+	 *  Whether the in-app updater can install this update directly.
+	 *  False for deb, rpm, Homebrew, Android, etc.
+	 */
+	canInstall: boolean,
+	/**  If not directly installable, instruction on how to update (e.g. "Update through your package manager"). */
+	packageManagerInstruction: string | null,
 };
 
 /**

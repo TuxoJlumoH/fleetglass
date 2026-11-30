@@ -36,6 +36,9 @@ test-results/
 .env.*
 !.env.example
 
+# Generated packaging outputs
+packaging/homebrew/fleetglass.rb
+
 # Editors / OS
 .idea/
 .vscode/*

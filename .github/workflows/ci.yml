@@ -251,6 +251,38 @@ jobs:
           fi
           kind delete cluster --name "$KIND_CLUSTER" || true
 
+  homebrew:
+    name: Homebrew Cask (brew style & audit)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test latest.json manifest generation
+        run: scripts/test-generate-latest-json.sh
+
+      - name: Test Cask rendering
+        run: scripts/test-render-cask.sh
+
+      - name: Render Cask formula (real v0.5.0 checksums)
+        run: |
+          scripts/render-cask.sh v0.5.0
+          cat packaging/homebrew/fleetglass.rb
+
+      # Lint inside a throwaway tap so brew applies tap cask rules, not Homebrew's own repo rules.
+      - name: brew style
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_FROM_API: "1"
+        run: |
+          brew tap-new --no-git fleetglass-ci/test
+          tap_dir="$(brew --repository fleetglass-ci/test)"
+          mkdir -p "$tap_dir/Casks"
+          cp packaging/homebrew/fleetglass.rb "$tap_dir/Casks/fleetglass.rb"
+          brew style "$tap_dir/Casks/fleetglass.rb"
+
   dco:
     name: DCO sign-off
     if: github.event_name == 'pull_request'

@@ -10,6 +10,7 @@ import { useLayoutStore } from "../stores/layout";
 import { podsLayoutState } from "../test/layout";
 import { type Page, type Row, resetPodsStore, setQueryFetcher } from "../stores/pods";
 import { SETTINGS_STORAGE_KEY, useSettingsStore } from "../stores/settings";
+import { useUpdaterStore } from "../stores/updater";
 import { CommandPalette } from "./CommandPalette";
 import { PodTable } from "./PodTable";
 
@@ -176,6 +177,29 @@ describe("P1-11 Keyboard navigation & CommandPalette and P1-12 Tabs", () => {
 
     expect(reloadMock).toHaveBeenCalledWith("team-settings.yaml");
     expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
+  });
+
+  it("05-06: opens Settings and triggers update check from Command Palette", async () => {
+    const user = userEvent.setup();
+    const openSettingsMock = vi.fn();
+    const checkUpdatesMock = vi.fn();
+    useUpdaterStore.setState({
+      openSettingsModal: openSettingsMock,
+      checkForUpdates: checkUpdatesMock,
+    });
+    render(<App />);
+
+    await user.keyboard("{Control>}k{/Control}");
+    const settingsOption = screen.getByRole("option", { name: "Settings" });
+    expect(settingsOption).toBeInTheDocument();
+    await user.click(settingsOption);
+    expect(openSettingsMock).toHaveBeenCalled();
+
+    await user.keyboard("{Control>}k{/Control}");
+    const updateOption = screen.getByRole("option", { name: "Check for updates" });
+    expect(updateOption).toBeInTheDocument();
+    await user.click(updateOption);
+    expect(checkUpdatesMock).toHaveBeenCalledWith(true);
   });
 
   it("opens multiple tabs, navigates back/forward across history, and closes tabs while preserving each tab's state", async () => {

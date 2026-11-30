@@ -47,5 +47,17 @@ tauri-specta = { version = "=2.0.0-rc.26", features = ["derive", "typescript"] }
 # (03-02b). MIT OR Apache-2.0; already in Cargo.lock via tauri/kube, so no new code is pulled in.
 base64 = "0.23"
 
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Signed in-app auto-updater (05-06). Desktop only; Apache-2.0 OR MIT.
+tauri-plugin-updater = "2"
+# Formatting update pub_date as RFC 3339 (05-06). MIT OR Apache-2.0; already in Cargo.lock via tauri-plugin-updater.
+time = { version = "0.3", features = ["formatting"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dev-dependencies]
+# Minisign signature verification test (05-06). MIT.
+minisign-verify = "0.3.0"
+# Base64 decode for test minisign signatures and keys (05-06). MIT OR Apache-2.0; already in Cargo.lock via tauri/kube.
+base64 = "0.23"
+
 [lints]
 workspace = true

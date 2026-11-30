@@ -17,6 +17,7 @@ import { useContextsStore } from "../stores/contexts";
 import { useIsAndroid } from "../stores/appInfo";
 import { AUDIT_TAB, IMPORT_TAB, OVERVIEW_TAB, useLayoutStore } from "../stores/layout";
 import { useSettingsStore } from "../stores/settings";
+import { useUpdaterStore } from "../stores/updater";
 import { useCompareStore } from "../stores/compare";
 
 if (typeof globalThis.ResizeObserver === "undefined") {
@@ -124,6 +125,8 @@ export function CommandPalette() {
   const toggleDensity = useSettingsStore((s) => s.toggleDensity);
   const theme = useSettingsStore((s) => s.theme);
   const setTheme = useSettingsStore((s) => s.setTheme);
+  const openSettingsModal = useUpdaterStore((s) => s.openSettingsModal);
+  const checkForUpdates = useUpdaterStore((s) => s.checkForUpdates);
 
   const isAndroid = useIsAndroid();
   const contexts = useContextsStore((s) => s.contexts);
@@ -576,6 +579,29 @@ export function CommandPalette() {
               </Command.Item>
             </Command.Group>
             <Command.Group heading="Settings" className="cmdk-group">
+              <Command.Item
+                value="Settings"
+                keywords={["settings", "preferences", "config", "options", "updates"]}
+                className="cmdk-item"
+                onSelect={() => {
+                  openSettingsModal();
+                  closePalette();
+                }}
+              >
+                Settings
+              </Command.Item>
+              <Command.Item
+                value="Check for updates"
+                keywords={["check", "updates", "upgrade", "version", "new release"]}
+                className="cmdk-item"
+                onSelect={() => {
+                  openSettingsModal();
+                  void checkForUpdates(true);
+                  closePalette();
+                }}
+              >
+                Check for updates
+              </Command.Item>
               <Command.Item
                 value="Toggle compact rows"
                 keywords={["compact", "density", "rows", "row height", "dense", "settings"]}

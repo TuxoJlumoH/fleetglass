@@ -6,6 +6,16 @@ All notable changes to Fleetglass are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Update checks (off by default):** turn on in Settings to check at most once a day, or use "Check now". Updates are signed and verified before install. Installs from deb, rpm or Homebrew show the package-manager command instead.
+- **Homebrew Cask** for macOS (`brew install --cask fleetglass` from the Fleetglass tap).
+- **LoadBalancer endpoints:** LoadBalancer Services list their external addresses in the drawer.
+- **HTTPRoute links** use the parent Gateway listener's scheme and port (`https://` behind an HTTPS listener).
+- The split-view divider position is remembered.
+
+### Fixed
+- **Blank window on start** when the in-app terminal library loaded with a frozen JavaScript prototype (fixed in the 0.5.0 release build).
+
 ## [0.5.0] - 2026-11-25
 
 ### Added

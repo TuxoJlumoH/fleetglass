@@ -14,10 +14,11 @@ use fleetglass_core::api::{
     ActionRequest, AppInfo, AppPage, AppQuerySpec, AuditEntry, AuditLogPage, ClusterGroup,
     ColumnLayout, CompareOptions, ConnectionStatus, ContextList, ContextSettings, DiagnosticReport,
     DiffResult, ErrorKind, ExecSpec, HelmReleasePage, HelmReleaseSummary, HelmRevisionDiff,
-    IpcError, KindCount, MetricsRange, MutatingAction, MuxLogEvent, OverviewData, Page, PageDelta,
-    PluginManifest, PodUsageSeries, PortForwardInfo, PrometheusConfig, PrometheusDetection,
-    QuerySpec, ResourceDetail, ResourceSchemaResult, RightSizingReport, SavedFile,
-    SavedPortForward, TeamSettingsSummary, UpdateInfo, WorkloadLogTarget, WorkloadSelector,
+    InstallUpdateResult, IpcError, KindCount, MetricsRange, MutatingAction, MuxLogEvent,
+    OverviewData, Page, PageDelta, PluginManifest, PodUsageSeries, PortForwardInfo,
+    PrometheusConfig, PrometheusDetection, QuerySpec, ResourceDetail, ResourceSchemaResult,
+    RightSizingReport, SavedFile, SavedPortForward, TeamSettingsSummary, UpdateInfo,
+    WorkloadLogTarget, WorkloadSelector,
 };
 use fleetglass_core::audit::AuditLogStore;
 use fleetglass_core::cluster::ClusterManager;
@@ -34,6 +35,7 @@ use tauri_specta::{Builder, collect_commands};
 
 #[cfg(target_os = "android")]
 mod mobile;
+mod updater;
 
 /// Capacity of the channel between a workload log follower and its IPC forwarder.
 const LOG_EVENT_CHANNEL_CAPACITY: usize = 64;
@@ -2740,21 +2742,125 @@ async fn set_update_check_enabled(
     .await
 }
 
-/// Checks for updates if opted in (`P2-10`).
+/// Checks for updates if opted in or triggered manually (`P2-10`, `05-06`).
 #[tauri::command]
 #[specta::specta]
 async fn check_for_update(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
+    manual: Option<bool>,
 ) -> Result<Option<UpdateInfo>, IpcError> {
-    if !state.settings.update_check_enabled() {
+    let is_manual = manual.unwrap_or(false);
+    if !is_manual && !state.settings.update_check_enabled() {
         return Err(IpcError {
             kind: ErrorKind::UpdateCheckDisabled,
             message: "Automatic update checking is disabled in settings".to_owned(),
         });
     }
-    // Not implemented yet: no updater plugin, signing key or release endpoint is configured
-    // (docs/KNOWN-LIMITATIONS.md). Until then report "no update" without any network call.
-    Ok(None)
+
+    let install_type = updater::detect_installation_type();
+    let can_install = install_type.can_install();
+    let package_manager_instruction = install_type.package_manager_instruction();
+
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_updater::UpdaterExt;
+        let updater = app.updater().map_err(|e| IpcError {
+            kind: ErrorKind::UpdateCheckFailed,
+            message: format!("Updater not available: {e}"),
+        })?;
+
+        let update = updater.check().await.map_err(|e| IpcError {
+            kind: ErrorKind::UpdateCheckFailed,
+            message: format!("Update check failed: {e}"),
+        })?;
+
+        match update {
+            Some(u) => Ok(Some(UpdateInfo {
+                current_version: u.current_version.clone(),
+                version: u.version.clone(),
+                notes: u.body.clone(),
+                pub_date: u.date.and_then(|d| {
+                    d.format(&time::format_description::well_known::Rfc3339)
+                        .ok()
+                }),
+                can_install,
+                package_manager_instruction,
+            })),
+            None => Ok(None),
+        }
+    }
+
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, can_install, package_manager_instruction);
+        Ok(None)
+    }
+}
+
+/// Downloads and installs a pending update, then restarts the app (`05-06`).
+/// Installs that the updater can't replace (deb, rpm, Homebrew, Android)
+/// report "update through your package manager" instead of attempting an install.
+#[tauri::command]
+#[specta::specta]
+async fn install_update(
+    app: tauri::AppHandle,
+    _state: tauri::State<'_, AppState>,
+) -> Result<InstallUpdateResult, IpcError> {
+    let install_type = updater::detect_installation_type();
+    if !install_type.can_install() {
+        let msg = install_type
+            .package_manager_instruction()
+            .unwrap_or_else(|| "Update through your package manager".to_string());
+        return Ok(InstallUpdateResult {
+            success: false,
+            message: msg,
+        });
+    }
+
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_updater::UpdaterExt;
+        let updater = app.updater().map_err(|e| IpcError {
+            kind: ErrorKind::UpdateCheckFailed,
+            message: format!("Updater not available: {e}"),
+        })?;
+
+        let Some(update) = updater.check().await.map_err(|e| IpcError {
+            kind: ErrorKind::UpdateCheckFailed,
+            message: format!("Update check failed: {e}"),
+        })?
+        else {
+            return Ok(InstallUpdateResult {
+                success: false,
+                message: "No update available to install".to_string(),
+            });
+        };
+
+        update
+            .download_and_install(|_downloaded, _total| {}, || {})
+            .await
+            .map_err(|e| IpcError {
+                kind: ErrorKind::UpdateCheckFailed,
+                message: format!("Failed to download and install update: {e}"),
+            })?;
+
+        app.restart();
+        #[allow(unreachable_code)]
+        Ok(InstallUpdateResult {
+            success: true,
+            message: "Update installed successfully. Restarting...".to_string(),
+        })
+    }
+
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        Ok(InstallUpdateResult {
+            success: false,
+            message: "Update through your package manager".to_string(),
+        })
+    }
 }
 
 /// Queries the local action audit log in reverse chronological order with optional filtering.
@@ -3239,6 +3345,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         get_update_check_enabled,
         set_update_check_enabled,
         check_for_update,
+        install_update,
         get_audit_log,
         reload_team_settings,
         list_plugins,
@@ -3299,6 +3406,8 @@ pub fn run() -> anyhow::Result<()> {
     // `initialize_plugins`, before the app `setup` closure (tauri 2.12.5 `app.rs`).
     #[cfg(target_os = "android")]
     let app = app.plugin(mobile::init());
+    #[cfg(desktop)]
+    let app = app.plugin(tauri_plugin_updater::Builder::new().build());
     app.register_uri_scheme_protocol("fgplugin", move |_ctx, req| {
         serve_plugin_request_from(&plugin_index, &req, PLUGIN_SHARED_ORIGIN)
     })

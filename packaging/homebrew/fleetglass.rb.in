@@ -15,8 +15,7 @@ cask "fleetglass" do
     strategy :github_latest
   end
 
-  auto_updates false
-  depends_on macos: ">= :catalina"
+  depends_on :macos
 
   app "Fleetglass.app"
 
@@ -26,4 +25,10 @@ cask "fleetglass" do
     "~/Library/Preferences/dev.fleetglass.Fleetglass.plist",
     "~/Library/Saved Application State/dev.fleetglass.Fleetglass.savedState",
   ]
+
+  caveats <<~EOS
+    Fleetglass is not notarized by Apple. If macOS prevents opening it,
+    right-click the app in Finder and choose Open, or run:
+      xattr -d com.apple.quarantine /Applications/Fleetglass.app
+  EOS
 end
