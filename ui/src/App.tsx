@@ -34,7 +34,14 @@ export function App(props: AppProps = {}) {
   // "pending": an Android phone in landscape is possible but `app_info` has not answered yet;
   // render nothing for that moment instead of flashing the desktop layout.
   if (layout === "pending") return null;
-  return layout === "mobile" ? <MobileShell {...props} /> : <DesktopShell {...props} />;
+  return (
+    <>
+      {layout === "mobile" ? <MobileShell {...props} /> : <DesktopShell {...props} />}
+      <SettingsModal />
+      <ReleaseNotesModal />
+      <InstallConfirmModal />
+    </>
+  );
 }
 
 function DesktopShell(props: AppProps) {
@@ -80,9 +87,6 @@ function DesktopShell(props: AppProps) {
       />
       <StatusBar />
       <CommandPalette />
-      <SettingsModal />
-      <ReleaseNotesModal />
-      <InstallConfirmModal />
       {activeComparison && (
         <DiffModal
           open={true}

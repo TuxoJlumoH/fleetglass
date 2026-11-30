@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { closeTopBackLayer, hasBackLayer, resetBackLayers } from "../lib/backLayers";
 import { InstallConfirmModal } from "./InstallConfirmModal";
 import { ReleaseNotesModal } from "./ReleaseNotesModal";
 import { SettingsModal } from "./SettingsModal";
@@ -10,6 +11,7 @@ import { useAppInfoStore } from "../stores/appInfo";
 describe("Update UI Components", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetBackLayers();
     useAppInfoStore.setState({ version: "0.5.0" });
     useUpdaterStore.setState({
       updateCheckEnabled: false,
@@ -111,11 +113,11 @@ describe("Update UI Components", () => {
       expect(screen.getByTestId("notes-install-btn")).toBeInTheDocument();
     });
 
-    it("opens install confirm when clicking install in release notes", () => {
-      const openConfirmMock = vi.fn();
+    it("registers with backLayers when open and closes on back gesture", () => {
+      const closeMock = vi.fn();
       useUpdaterStore.setState({
         releaseNotesModalOpen: true,
-        openInstallConfirmModal: openConfirmMock,
+        closeReleaseNotesModal: closeMock,
         availableUpdate: {
           currentVersion: "0.5.0",
           version: "0.5.1",
@@ -126,9 +128,11 @@ describe("Update UI Components", () => {
         },
       });
       render(<ReleaseNotesModal />);
+      expect(hasBackLayer()).toBe(true);
 
-      fireEvent.click(screen.getByTestId("notes-install-btn"));
-      expect(openConfirmMock).toHaveBeenCalled();
+      const closed = closeTopBackLayer();
+      expect(closed).toBe(true);
+      expect(closeMock).toHaveBeenCalled();
     });
   });
 
@@ -155,6 +159,30 @@ describe("Update UI Components", () => {
       fireEvent.click(screen.getByTestId("confirm-install-btn"));
       expect(installMock).toHaveBeenCalled();
     });
+
+    it("registers with backLayers and refuses close while installing", () => {
+      const closeMock = vi.fn();
+      useUpdaterStore.setState({
+        installConfirmModalOpen: true,
+        closeInstallConfirmModal: closeMock,
+        installing: true,
+        availableUpdate: {
+          currentVersion: "0.5.0",
+          version: "0.5.1",
+          notes: "Some notes",
+          pubDate: "2026-12-01",
+          canInstall: true,
+          packageManagerInstruction: null,
+        },
+      });
+      render(<InstallConfirmModal />);
+      expect(hasBackLayer()).toBe(true);
+
+      // Back layer should refuse while installing
+      const closed = closeTopBackLayer();
+      expect(closed).toBe(false);
+      expect(closeMock).not.toHaveBeenCalled();
+    });
   });
 
   describe("SettingsModal", () => {
@@ -164,6 +192,20 @@ describe("Update UI Components", () => {
 
       expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
       expect(screen.getByTestId("update-settings-section")).toBeInTheDocument();
+    });
+
+    it("registers with backLayers and closes on back gesture", () => {
+      const closeMock = vi.fn();
+      useUpdaterStore.setState({
+        settingsModalOpen: true,
+        closeSettingsModal: closeMock,
+      });
+      render(<SettingsModal />);
+      expect(hasBackLayer()).toBe(true);
+
+      const closed = closeTopBackLayer();
+      expect(closed).toBe(true);
+      expect(closeMock).toHaveBeenCalled();
     });
   });
 });

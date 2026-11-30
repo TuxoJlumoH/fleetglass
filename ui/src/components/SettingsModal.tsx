@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useBackLayer } from "../lib/backLayers";
 import { UpdateSettingsSection } from "./UpdateSettingsSection";
 import { useAppInfoStore } from "../stores/appInfo";
 import { useLayoutStore } from "../stores/layout";
@@ -26,6 +27,8 @@ export function SettingsModal() {
 
   const [activeTab, setActiveTab] = useState<"updates" | "appearance" | "about">("updates");
   const dialogRef = useRef<HTMLDivElement>(null);
+
+  useBackLayer(open, close);
 
   useEffect(() => {
     if (!open) return;

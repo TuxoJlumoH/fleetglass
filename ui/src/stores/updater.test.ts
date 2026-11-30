@@ -96,6 +96,7 @@ describe("useUpdaterStore", () => {
   });
 
   it("handles install update for non-replaceable or replaceable builds", async () => {
+    useUpdaterStore.setState({ installConfirmModalOpen: true });
     vi.mocked(commands.installUpdate).mockResolvedValue({
       status: "ok",
       data: {
@@ -107,5 +108,29 @@ describe("useUpdaterStore", () => {
     expect(res?.success).toBe(false);
     expect(res?.message).toBe("Update through your package manager");
     expect(useUpdaterStore.getState().installMessage).toBe("Update through your package manager");
+    expect(useUpdaterStore.getState().installConfirmModalOpen).toBe(true);
+
+    // On successful install, modal is closed
+    vi.mocked(commands.installUpdate).mockResolvedValue({
+      status: "ok",
+      data: {
+        success: true,
+        message: "Restarting...",
+      },
+    });
+    await useUpdaterStore.getState().installUpdate();
+    expect(useUpdaterStore.getState().installConfirmModalOpen).toBe(false);
+  });
+
+  it("keeps install modal open on error", async () => {
+    useUpdaterStore.setState({ installConfirmModalOpen: true });
+    vi.mocked(commands.installUpdate).mockResolvedValue({
+      status: "error",
+      error: { kind: "updateCheckFailed", message: "Download failed" },
+    });
+    const res = await useUpdaterStore.getState().installUpdate();
+    expect(res).toBeNull();
+    expect(useUpdaterStore.getState().error).toBe("Download failed");
+    expect(useUpdaterStore.getState().installConfirmModalOpen).toBe(true);
   });
 });

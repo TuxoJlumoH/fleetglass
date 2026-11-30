@@ -1,5 +1,6 @@
 import { ArrowUpCircle, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { useBackLayer } from "../lib/backLayers";
 import { useUpdaterStore } from "../stores/updater";
 
 export function InstallConfirmModal() {
@@ -11,6 +12,12 @@ export function InstallConfirmModal() {
   const error = useUpdaterStore((s) => s.error);
   const availableUpdate = useUpdaterStore((s) => s.availableUpdate);
   const dialogRef = useRef<HTMLDivElement>(null);
+
+  useBackLayer(open, () => {
+    if (installing) return false;
+    close();
+    return true;
+  });
 
   useEffect(() => {
     if (!open) return;

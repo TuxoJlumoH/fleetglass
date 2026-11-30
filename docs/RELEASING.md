@@ -7,9 +7,9 @@ Fleetglass releases are automated via GitHub Actions (`.github/workflows/release
 The release workflow produces:
 - Signed desktop packages: `.deb`, `.rpm`, `.AppImage`, `.dmg`, `.msi`, `.exe`
 - Signed updater archives and signatures:
-  - Linux: `*.AppImage.tar.gz` and `.sig` (x86_64, aarch64)
+  - Linux: `*.AppImage` and `.sig` (x86_64, aarch64)
   - macOS: `*.app.tar.gz` and `.sig` (x86_64, aarch64)
-  - Windows: `*.nsis.zip` and `.sig` (x86_64)
+  - Windows: `*-setup.exe` and `.sig` (x86_64)
 - Release manifest: `latest.json` signed release metadata for `tauri-plugin-updater`
 - Signed Android APKs: `arm64-v8a` and `x86_64`
 - Software Bill of Materials (SBOM): CycloneDX JSON

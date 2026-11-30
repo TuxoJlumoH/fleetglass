@@ -2,10 +2,6 @@
 
 use std::path::Path;
 
-/// Configured public key for in-app updater (minisign keypair).
-#[allow(dead_code)]
-pub const UPDATER_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEExREIyNjczMjczNEY0M0IKUldRNzlEUW5jeWJib2RleWJHZitUVEY0cEZSc1ZrcHYwSXplV1I1UVNDb2RKSEkwNFAzTjU0K1EK";
-
 /// How Fleetglass was installed on the current system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallationType {
@@ -142,40 +138,6 @@ pub fn detect_installation_type() -> InstallationType {
     )
 }
 
-/// Helper for verifying a minisign signature against a public key.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-#[allow(dead_code)]
-pub fn verify_minisign_signature(
-    payload: &[u8],
-    signature_base64: &str,
-    pubkey_base64: &str,
-) -> Result<(), String> {
-    use minisign_verify::{PublicKey, Signature};
-
-    let pubkey_raw = decode_base64_or_plain(pubkey_base64)?;
-    let pk = PublicKey::decode(&pubkey_raw).map_err(|e| format!("Invalid public key: {e}"))?;
-
-    let sig_raw = decode_base64_or_plain(signature_base64)?;
-    let sig = Signature::decode(&sig_raw).map_err(|e| format!("Invalid signature format: {e}"))?;
-
-    pk.verify(payload, &sig, false)
-        .map_err(|e| format!("Signature verification failed: {e}"))
-}
-
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-#[allow(dead_code)]
-fn decode_base64_or_plain(s: &str) -> Result<String, String> {
-    use base64::Engine as _;
-    let trimmed = s.trim();
-    if trimmed.starts_with("untrusted comment:") {
-        return Ok(trimmed.to_string());
-    }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(trimmed)
-        .map_err(|e| format!("Base64 decode error: {e}"))?;
-    String::from_utf8(bytes).map_err(|e| format!("UTF-8 decode error: {e}"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,24 +238,136 @@ mod tests {
         );
     }
 
-    #[test]
-    fn verifies_signature_rejection_on_tampered_payload() {
-        // A valid minisign signature format for a key
-        let pubkey = UPDATER_PUBKEY;
-        let payload = b"Fleetglass release artifact test content";
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn decode_base64_or_plain(s: &str) -> Result<String, String> {
+        use base64::Engine as _;
+        let trimmed = s.trim();
+        if trimmed.starts_with("untrusted comment:") {
+            return Ok(trimmed.to_string());
+        }
+        if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(trimmed)
+            && let Ok(text) = String::from_utf8(bytes)
+            && text.starts_with("untrusted comment:")
+        {
+            return Ok(text);
+        }
+        Ok(trimmed.to_string())
+    }
 
-        // Tampered signature string
-        let tampered_sig = "untrusted comment: signature from minisign secret key\nRWQ79DQncybbodeybGf+TTF4pFRsVkpv0IzeWR5QSpmOdJHI04P3N54+Q0123456789abcdef\ntrusted comment: timestamp:12345\ntampered";
-        let res = verify_minisign_signature(payload, tampered_sig, pubkey);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn verify_minisign_signature(
+        payload: &[u8],
+        signature_base64: &str,
+        pubkey_base64: &str,
+    ) -> Result<(), String> {
+        use minisign_verify::{PublicKey, Signature};
+
+        let pubkey_raw = decode_base64_or_plain(pubkey_base64)?;
+        let pk = if pubkey_raw.starts_with("untrusted comment:") {
+            PublicKey::decode(&pubkey_raw).map_err(|e| format!("Invalid public key: {e}"))?
+        } else {
+            PublicKey::from_base64(&pubkey_raw).map_err(|e| format!("Invalid public key: {e}"))?
+        };
+
+        let sig_raw = decode_base64_or_plain(signature_base64)?;
+        let sig =
+            Signature::decode(&sig_raw).map_err(|e| format!("Invalid signature format: {e}"))?;
+
+        pk.verify(payload, &sig, false)
+            .map_err(|e| format!("Signature verification failed: {e}"))
+    }
+
+    #[test]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn parses_and_validates_configured_pubkey_from_tauri_conf() {
+        use minisign_verify::PublicKey;
+
+        let conf_str = include_str!("../tauri.conf.json");
+        let conf: serde_json::Value =
+            serde_json::from_str(conf_str).expect("tauri.conf.json must be valid JSON");
+        let pubkey_b64 = conf
+            .get("plugins")
+            .and_then(|p| p.get("updater"))
+            .and_then(|u| u.get("pubkey"))
+            .and_then(|k| k.as_str())
+            .expect("plugins.updater.pubkey must be present in tauri.conf.json");
+
+        let pubkey_raw = decode_base64_or_plain(pubkey_b64)
+            .expect("plugins.updater.pubkey must be valid base64");
+        let pk = PublicKey::decode(&pubkey_raw)
+            .expect("plugins.updater.pubkey must decode as a valid minisign PublicKey");
+
+        assert_eq!(
+            pk.untrusted_comment(),
+            Some("untrusted comment: minisign public key: A1DB26732734F43B")
+        );
+    }
+
+    #[test]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn verifies_signature_rejection_on_tampered_payload_and_wrong_key() {
+        use minisign_verify::{PublicKey, Signature};
+
+        // Syntactically valid public key and valid minisign signature for payload b"test"
+        const VALID_PUBKEY: &str = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
+        const VALID_SIG: &str = "untrusted comment: signature from minisign secret key\n\
+RUQf6LRCGA9i559r3g7V1qNyJDApGip8MfqcadIgT9CuhV3EMhHoN1mGTkUidF/z7SrlQgXdy8ofjb7bNJJylDOocrCo8KLzZwo=\n\
+trusted comment: timestamp:1556193335\tfile:test\n\
+y/rUw2y8/hOUYjZU71eHp/Wo1KZ40fGy2VJEDl34XMJM+TX48Ss/17u3IvIfbVR1FkZZSNCisQbuQY+bHwhEBg==";
+
+        let pk = PublicKey::from_base64(VALID_PUBKEY).expect("VALID_PUBKEY must decode");
+        let sig = Signature::decode(VALID_SIG)
+            .expect("VALID_SIG must decode as valid minisign signature");
+
+        // 1. Untampered payload verifies successfully
+        let valid_payload = b"test";
         assert!(
-            res.is_err(),
-            "Expected tampered signature to be rejected, but got {:?}",
-            res
+            pk.verify(valid_payload, &sig, false).is_ok(),
+            "Expected valid payload to verify"
+        );
+        assert!(
+            verify_minisign_signature(valid_payload, VALID_SIG, VALID_PUBKEY).is_ok(),
+            "verify_minisign_signature helper must succeed for valid payload"
         );
 
-        // Random garbage signature
-        let garbage_sig = "not a valid signature";
-        let res2 = verify_minisign_signature(payload, garbage_sig, pubkey);
-        assert!(res2.is_err());
+        // 2. Tampered payload: same valid signature, but payload modified
+        let tampered_payload = b"tampered release artifact content";
+        let tamper_result = pk.verify(tampered_payload, &sig, false);
+        assert!(
+            tamper_result.is_err(),
+            "Tampered payload must be rejected by PublicKey::verify, but got {:?}",
+            tamper_result
+        );
+        let helper_tamper_result =
+            verify_minisign_signature(tampered_payload, VALID_SIG, VALID_PUBKEY);
+        assert!(
+            helper_tamper_result.is_err(),
+            "Tampered payload must be rejected by verify_minisign_signature"
+        );
+
+        // 3. Configured pubkey from tauri.conf.json rejects this signature (wrong key)
+        let conf_str = include_str!("../tauri.conf.json");
+        let conf: serde_json::Value =
+            serde_json::from_str(conf_str).expect("tauri.conf.json must be valid JSON");
+        let configured_pubkey_b64 = conf
+            .get("plugins")
+            .and_then(|p| p.get("updater"))
+            .and_then(|u| u.get("pubkey"))
+            .and_then(|k| k.as_str())
+            .expect("plugins.updater.pubkey must be present");
+
+        let configured_pk_raw = decode_base64_or_plain(configured_pubkey_b64).unwrap();
+        let configured_pk = PublicKey::decode(&configured_pk_raw).unwrap();
+        let wrong_key_result = configured_pk.verify(valid_payload, &sig, false);
+        assert!(
+            wrong_key_result.is_err(),
+            "Signature must be rejected when verified against a different public key"
+        );
+
+        // 4. Syntactically invalid signature is rejected at decode
+        let malformed_sig =
+            "untrusted comment: broken\nnot_valid\ntrusted comment: broken\nnot_valid";
+        assert!(Signature::decode(malformed_sig).is_err());
+        assert!(verify_minisign_signature(valid_payload, malformed_sig, VALID_PUBKEY).is_err());
     }
 }

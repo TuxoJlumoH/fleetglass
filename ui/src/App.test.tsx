@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import { useAppInfoStore } from "./stores/appInfo";
 import { initialLayoutState, useLayoutStore } from "./stores/layout";
+import { useUpdaterStore } from "./stores/updater";
 
 describe("App shell", () => {
   beforeEach(() => {
@@ -27,6 +28,12 @@ describe("App shell", () => {
     useAppInfoStore.setState({ version: "0.1.0" });
     render(<App />);
     expect(screen.getByTestId("app-version")).toHaveTextContent("v0.1.0");
+  });
+
+  it("mounts updater modals at App level", () => {
+    useUpdaterStore.setState({ settingsModalOpen: true });
+    render(<App />);
+    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
   });
 
   it("toggles the sidebar with Ctrl+B", async () => {

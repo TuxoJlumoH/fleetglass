@@ -1,20 +1,33 @@
 #!/usr/bin/env bash
-# scripts/generate-latest-json.sh <tag> [artifacts_dir] [output_file]
+# scripts/generate-latest-json.sh [--dry-run] <tag> [artifacts_dir] [output_file]
 #
 # Generates latest.json manifest for tauri-plugin-updater from built release artifacts.
 set -euo pipefail
 
-if [[ $# -lt 1 || -z "$1" ]]; then
-  echo "Usage: $0 <tag> [artifacts_dir] [output_file]" >&2
+DRY_RUN=false
+POSITIONAL_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run)
+      DRY_RUN=true
+      ;;
+    *)
+      POSITIONAL_ARGS+=("$arg")
+      ;;
+  esac
+done
+
+if [[ ${#POSITIONAL_ARGS[@]} -lt 1 || -z "${POSITIONAL_ARGS[0]}" ]]; then
+  echo "Usage: $0 [--dry-run] <tag> [artifacts_dir] [output_file]" >&2
   exit 1
 fi
 
-TAG="$1"
+TAG="${POSITIONAL_ARGS[0]}"
 VERSION="${TAG#v}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-ARTIFACTS_DIR="${2:-${REPO_ROOT}/upload}"
-OUTPUT_FILE="${3:-${ARTIFACTS_DIR}/latest.json}"
+ARTIFACTS_DIR="${POSITIONAL_ARGS[1]:-${REPO_ROOT}/upload}"
+OUTPUT_FILE="${POSITIONAL_ARGS[2]:-${ARTIFACTS_DIR}/latest.json}"
 REPO="${GITHUB_REPOSITORY:-TuxoJlumoH/fleetglass}"
 
 mkdir -p "$(dirname "$OUTPUT_FILE")"
@@ -31,14 +44,15 @@ fi
 
 PUB_DATE="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 
-node - "$TAG" "$NOTES_TEXT" "$PUB_DATE" "$ARTIFACTS_DIR" "$OUTPUT_FILE" "$REPO" <<'EOF'
+node - "$TAG" "$VERSION" "$NOTES_TEXT" "$PUB_DATE" "$ARTIFACTS_DIR" "$OUTPUT_FILE" "$REPO" "$DRY_RUN" <<'EOF'
 const fs = require("node:fs");
 const path = require("node:path");
 
-const [, , tag, notes, pubDate, artifactsDir, outputFile, repo] = process.argv;
+const [, , tag, version, notes, pubDate, artifactsDir, outputFile, repo, dryRunArg] = process.argv;
+const isDryRun = dryRunArg === "true";
 
 const manifest = {
-  version: tag,
+  version: version,
   notes: notes,
   pub_date: pubDate,
   platforms: {},
@@ -64,38 +78,57 @@ function readSig(dir, archiveFile) {
   return null;
 }
 
-// Map platform target -> regex to find archive file in artifacts directory
+// Map platform target -> regex to find archive file in artifacts directory.
+// Tauri v2 (createUpdaterArtifacts: true) produces:
+// Linux: *.AppImage + *.AppImage.sig
+// macOS: *.app.tar.gz + *.app.tar.gz.sig
+// Windows: *-setup.exe + *-setup.exe.sig (or .nsis.zip/.zip)
 const platformDefs = [
-  { target: "linux-x86_64", regex: /(amd64|x86_64).*AppImage\.tar\.gz$/i },
-  { target: "linux-aarch64", regex: /(arm64|aarch64).*AppImage\.tar\.gz$/i },
+  { target: "linux-x86_64", regex: /(amd64|x86_64).*\.AppImage$/i },
+  { target: "linux-aarch64", regex: /(arm64|aarch64).*\.AppImage$/i },
   { target: "darwin-x86_64", regex: /(x64|x86_64).*app\.tar\.gz$/i },
   { target: "darwin-aarch64", regex: /(arm64|aarch64).*app\.tar\.gz$/i },
-  { target: "windows-x86_64", regex: /(x64|x86_64).*(\.nsis\.zip|\.zip)$/i },
+  { target: "windows-x86_64", regex: /(x64|x86_64).*(-setup\.exe|\.nsis\.zip|\.zip)$/i },
 ];
 
+const missing = [];
 for (const { target, regex } of platformDefs) {
   const archive = findFile(artifactsDir, regex);
-  if (archive) {
-    const signature = readSig(artifactsDir, archive);
-    if (signature) {
-      manifest.platforms[target] = {
-        signature: signature,
-        url: `https://github.com/${repo}/releases/download/${tag}/${archive}`,
-      };
-    } else {
-      console.warn(`Warning: Signature file not found for ${archive}`);
-    }
+  if (!archive) {
+    missing.push(`${target}: archive matching ${regex} not found`);
+    continue;
   }
+  const signature = readSig(artifactsDir, archive);
+  if (!signature) {
+    missing.push(`${target}: signature file (${archive}.sig) not found`);
+    continue;
+  }
+  manifest.platforms[target] = {
+    signature: signature,
+    url: `https://github.com/${repo}/releases/download/${tag}/${archive}`,
+  };
 }
 
-// If no platforms found (e.g. dry-run with no artifacts built yet), provide dummy entries for test/dry-run
-if (Object.keys(manifest.platforms).length === 0) {
-  console.log("Note: No archive files found in artifacts directory; writing dry-run structure");
-  for (const { target } of platformDefs) {
-    manifest.platforms[target] = {
-      signature: "untrusted comment: dry-run signature\nPLACEHOLDER_SIGNATURE\ntrusted comment: dry-run\nPLACEHOLDER",
-      url: `https://github.com/${repo}/releases/download/${tag}/fleetglass-${target}-mock.tar.gz`,
-    };
+if (missing.length > 0) {
+  if (isDryRun) {
+    console.log(`Dry-run: missing ${missing.length} platform(s), populating placeholder entries:`);
+    for (const m of missing) {
+      console.log(`  - ${m}`);
+    }
+    for (const { target } of platformDefs) {
+      if (!manifest.platforms[target]) {
+        manifest.platforms[target] = {
+          signature: "untrusted comment: dry-run signature\nPLACEHOLDER_SIGNATURE\ntrusted comment: dry-run\nPLACEHOLDER",
+          url: `https://github.com/${repo}/releases/download/${tag}/fleetglass-${target}-mock.tar.gz`,
+        };
+      }
+    }
+  } else {
+    console.error(`Error: Cannot generate release manifest. Missing required platform updater artifacts:`);
+    for (const m of missing) {
+      console.error(`  - ${m}`);
+    }
+    process.exit(1);
   }
 }
 

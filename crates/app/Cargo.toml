@@ -46,12 +46,10 @@ tauri-specta = { version = "=2.0.0-rc.26", features = ["derive", "typescript"] }
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 # Signed in-app auto-updater (05-06). Desktop only; Apache-2.0 OR MIT.
 tauri-plugin-updater = "2"
-minisign-verify = "0.3.0"
 
-[target.'cfg(target_os = "android")'.dependencies]
-# Bytes over the Kotlin plugin bridge (JSON) for Keystore seal/open and the document picker
-# (03-02b). MIT OR Apache-2.0; already in Cargo.lock via tauri/kube, so no new code is pulled in.
-base64 = "0.23"
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dev-dependencies]
+# Minisign signature verification test (05-06).
+minisign-verify = "0.3.0"
 
 [lints]
 workspace = true

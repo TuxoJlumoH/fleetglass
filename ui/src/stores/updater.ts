@@ -127,17 +127,25 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
     try {
       const res = await commands.installUpdate();
       if (res.status === "ok") {
-        set({
-          installing: false,
-          installMessage: res.data.message,
-          installConfirmModalOpen: false,
-        });
+        if (res.data.success) {
+          set({
+            installing: false,
+            installMessage: res.data.message,
+            installConfirmModalOpen: false,
+          });
+        } else {
+          set({
+            installing: false,
+            installMessage: res.data.message,
+            installConfirmModalOpen: true,
+          });
+        }
         return res.data;
       } else {
         set({
           installing: false,
           error: res.error.message,
-          installConfirmModalOpen: false,
+          installConfirmModalOpen: true,
         });
         return null;
       }
@@ -146,7 +154,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
       set({
         installing: false,
         error: msg,
-        installConfirmModalOpen: false,
+        installConfirmModalOpen: true,
       });
       return null;
     }
@@ -165,7 +173,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
     set({ releaseNotesModalOpen: false });
   },
   openInstallConfirmModal: () => {
-    set({ installConfirmModalOpen: true });
+    set({ installConfirmModalOpen: true, error: null, installMessage: null });
   },
   closeInstallConfirmModal: () => {
     set({ installConfirmModalOpen: false });

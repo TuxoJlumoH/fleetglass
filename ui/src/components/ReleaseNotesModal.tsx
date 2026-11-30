@@ -1,5 +1,6 @@
 import { ArrowUpCircle, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { useBackLayer } from "../lib/backLayers";
 import { useUpdaterStore } from "../stores/updater";
 
 export function ReleaseNotesModal() {
@@ -8,6 +9,8 @@ export function ReleaseNotesModal() {
   const openConfirm = useUpdaterStore((s) => s.openInstallConfirmModal);
   const availableUpdate = useUpdaterStore((s) => s.availableUpdate);
   const dialogRef = useRef<HTMLDivElement>(null);
+
+  useBackLayer(open, close);
 
   useEffect(() => {
     if (!open) return;
