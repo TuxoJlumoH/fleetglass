@@ -21,6 +21,7 @@ import {
   type StoreAccessState,
 } from "../stores/pods";
 import { useAppInfoStore } from "../stores/appInfo";
+import { useUpdaterStore } from "../stores/updater";
 import { StatusBar } from "./StatusBar";
 
 const EMOJI = /[\u{1F7E0}-\u{1F7EB}\u{1F534}-\u{1F535}○●]/u;
@@ -570,5 +571,28 @@ describe("pods store lastUpdatedAt", () => {
 
     resetPodsStore();
     expect(usePodsStore.getState().liveSubscribed).toBe(false);
+  });
+
+  it("05-06: renders update pill when update is available and opens notes on click", async () => {
+    const openNotesMock = vi.fn();
+    useUpdaterStore.setState({
+      availableUpdate: {
+        currentVersion: "0.5.0",
+        version: "0.5.1",
+        notes: "Bug fixes",
+        pubDate: "2026-12-01",
+        canInstall: true,
+        packageManagerInstruction: null,
+      },
+      openReleaseNotesModal: openNotesMock,
+    });
+
+    render(<StatusBar />);
+    const pill = screen.getByTestId("status-update-pill");
+    expect(pill).toBeInTheDocument();
+    expect(pill).toHaveTextContent("Update v0.5.1");
+
+    await userEvent.click(pill);
+    expect(openNotesMock).toHaveBeenCalled();
   });
 });

@@ -136,6 +136,8 @@ jobs:
                 -name '*.dmg' -o \
                 -name '*.msi' -o \
                 -name '*.exe' -o \
+                -name '*.tar.gz' -o \
+                -name '*.zip' -o \
                 -name '*.sig' \
               \) -print0
             )
@@ -329,6 +331,8 @@ jobs:
       # Per-OS jobs name SBOMs by runner.os, so macOS arm64/x64 and Linux x64/arm64 collide;
       # prefix them with the matrix entry instead. Per-job checksum files are merged into one.
       - name: Assemble release assets
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           mkdir -p upload
@@ -343,6 +347,8 @@ jobs:
             done
             cp "$dir"/sbom-cargo-*.json "upload/sbom-cargo-${job}.json"
           done
+          # Generate latest.json manifest for in-app auto-updater (05-06)
+          scripts/generate-latest-json.sh "$TAG" upload upload/latest.json
           (cd upload && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: Create draft release

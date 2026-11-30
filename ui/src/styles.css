@@ -339,6 +339,25 @@ kbd {
   border-radius: 4px;
 }
 
+.statusbar__update-pill {
+  color: var(--accent, #6366f1);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(99, 102, 241, 0.14);
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+
+.statusbar__update-pill:hover {
+  background: rgba(99, 102, 241, 0.24);
+  color: var(--fg);
+}
+
 .statusbar__lock-now-btn {
   background: transparent;
   border: 0;

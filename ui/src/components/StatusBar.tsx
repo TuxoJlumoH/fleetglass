@@ -1,4 +1,4 @@
-import { Shield, ShieldAlert } from "lucide-react";
+import { ArrowUpCircle, Shield, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { PortForwardBar } from "./OpsPanels";
@@ -15,6 +15,7 @@ import { clustersForQuery, useContextsStore } from "../stores/contexts";
 import { useLayoutStore } from "../stores/layout";
 import { usePodsStore } from "../stores/pods";
 import { usePortForwardsStore } from "../stores/portForwards";
+import { useUpdaterStore } from "../stores/updater";
 
 const ICON_SIZE = 13;
 const ICON_STROKE = 1.7;
@@ -204,6 +205,9 @@ export function StatusBar() {
   const openPalette = useLayoutStore((s) => s.openPalette);
   const unlockContext = useContextsStore((s) => s.unlockContext);
   const relockContext = useContextsStore((s) => s.relockContext);
+  const availableUpdate = useUpdaterStore((s) => s.availableUpdate);
+  const openReleaseNotes = useUpdaterStore((s) => s.openReleaseNotesModal);
+  const openSettingsModal = useUpdaterStore((s) => s.openSettingsModal);
   const [unlockModalCluster, setUnlockModalCluster] = useState<string | null>(null);
 
   useEffect(() => {
@@ -344,6 +348,18 @@ export function StatusBar() {
 
             return modeBadge;
           })()}
+          {availableUpdate && (
+            <button
+              type="button"
+              className="statusbar__item statusbar__update-pill"
+              data-testid="status-update-pill"
+              title={`Update v${availableUpdate.version} is available. Click to view release notes.`}
+              onClick={openReleaseNotes}
+            >
+              <ArrowUpCircle size={ICON_SIZE} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              <span>Update v{availableUpdate.version}</span>
+            </button>
+          )}
           <button
             type="button"
             className="statusbar__item statusbar__hint"
@@ -353,9 +369,15 @@ export function StatusBar() {
           >
             <kbd>Ctrl K</kbd> Commands
           </button>
-          <span className="statusbar__item statusbar__version" data-testid="app-version">
+          <button
+            type="button"
+            className="statusbar__item statusbar__version statusbar__hint"
+            data-testid="app-version"
+            onClick={openSettingsModal}
+            title="Open Settings"
+          >
             {version === null ? "version: —" : `v${version}`}
-          </span>
+          </button>
         </div>
       </footer>
       {unlockModalCluster && (

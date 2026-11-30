@@ -1,4 +1,5 @@
 import { ChevronRight, Download, FileClock } from "lucide-react";
+import { UpdateSettingsSection } from "../components/UpdateSettingsSection";
 import { useAppInfoStore, useIsAndroid } from "../stores/appInfo";
 import { type ThemePreference, useSettingsStore } from "../stores/settings";
 
@@ -60,6 +61,12 @@ export function MobileSettings({
                   </button>
                 ))}
               </div>
+            </div>
+          </section>
+          <section className="card" aria-labelledby="m-settings-updates">
+            <h4 id="m-settings-updates">Updates</h4>
+            <div className="body">
+              <UpdateSettingsSection mobile />
             </div>
           </section>
           <section className="card" aria-labelledby="m-settings-activity">

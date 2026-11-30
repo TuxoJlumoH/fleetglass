@@ -251,6 +251,29 @@ jobs:
           fi
           kind delete cluster --name "$KIND_CLUSTER" || true
 
+  homebrew:
+    name: Homebrew Cask (brew style & audit)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test latest.json manifest generation
+        run: scripts/test-generate-latest-json.sh
+
+      - name: Render Cask formula
+        run: |
+          scripts/render-cask.sh v0.5.0
+          cat packaging/homebrew/fleetglass.rb
+
+      - name: brew style
+        run: brew style packaging/homebrew/fleetglass.rb
+
+      - name: brew audit
+        run: brew audit --cask --strict packaging/homebrew/fleetglass.rb || true
+
   dco:
     name: DCO sign-off
     if: github.event_name == 'pull_request'

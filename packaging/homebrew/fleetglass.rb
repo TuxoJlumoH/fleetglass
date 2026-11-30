@@ -1,9 +1,9 @@
 cask "fleetglass" do
   arch arm: "aarch64", intel: "x64"
 
-  version "@VERSION@"
-  sha256 arm:   "@SHA256_ARM64@",
-         intel: "@SHA256_INTEL@"
+  version "0.5.0"
+  sha256 arm:   "aaf65596f9c0b014ce76ffd8881cbb3bac804f45192d2642ad2b73c9e65cf712",
+         intel: "b5338e14beea37593a50608b50a2b06d7f85d2995beab45664517bdef15a2703"
 
   url "https://github.com/TuxoJlumoH/fleetglass/releases/download/v#{version}/Fleetglass_#{version}_#{arch}.dmg"
   name "Fleetglass"
@@ -15,10 +15,15 @@ cask "fleetglass" do
     strategy :github_latest
   end
 
-  auto_updates false
   depends_on macos: ">= :catalina"
 
   app "Fleetglass.app"
+
+  caveats <<~EOS
+    Fleetglass is not notarized by Apple. If macOS prevents opening it,
+    right-click the app in Finder and choose Open, or run:
+      xattr -d com.apple.quarantine /Applications/Fleetglass.app
+  EOS
 
   zap trash: [
     "~/Library/Application Support/dev.fleetglass.Fleetglass",
