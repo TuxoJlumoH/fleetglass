@@ -1,4 +1,4 @@
-import React, { Children, useEffect, useRef, useState } from "react";
+import React, { Children, useEffect, useRef } from "react";
 import { type PaneId, useLayoutStore, type SplitMode } from "../stores/layout";
 
 export interface SplitPaneContainerProps {
@@ -19,7 +19,6 @@ export function SplitPaneContainer({
   secondary,
   children,
   splitMode: propSplitMode,
-  defaultRatio = 50,
   ratio: propRatio,
   onRatioChange,
   onToggleSplit,
@@ -32,22 +31,36 @@ export function SplitPaneContainer({
   const setStoreSplitMode = useLayoutStore((s) => s.setSplitMode);
   const activePane = useLayoutStore((s) => s.activePane);
   const setActivePane = useLayoutStore((s) => s.setActivePane);
+  const storeSplitRatio = useLayoutStore((s) => s.splitRatio);
+  const setStoreSplitRatio = useLayoutStore((s) => s.setSplitRatio);
 
   const activeSplitMode = propSplitMode ?? storeSplitMode;
-
-  const [internalRatio, setInternalRatio] = useState<number>(propRatio ?? defaultRatio);
-  const currentRatio = propRatio ?? internalRatio;
+  const currentRatio = propRatio ?? storeSplitRatio;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef(false);
+  const latestRatioRef = useRef(currentRatio);
+  const cleanupDragRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!isDraggingRef.current) {
+      latestRatioRef.current = currentRatio;
+    }
+  }, [currentRatio]);
+
+  useEffect(() => {
+    return () => {
+      cleanupDragRef.current?.();
+    };
+  }, []);
 
   const childArray = Children.toArray(children);
   const primaryContent = primary ?? childArray[0] ?? null;
   const secondaryContent = secondary ?? childArray[1] ?? null;
 
-  const updateRatio = (nextRatio: number) => {
+  const updateRatio = (nextRatio: number, persist = true) => {
     const clamped = Math.min(90, Math.max(10, Math.round(nextRatio)));
-    setInternalRatio(clamped);
+    setStoreSplitRatio(clamped, { persist });
     onRatioChange?.(clamped);
   };
 
@@ -86,22 +99,39 @@ export function SplitPaneContainer({
   const handleMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
     isDraggingRef.current = true;
+    latestRatioRef.current = currentRatio;
 
     const handleMouseMove = (moveEvent: MouseEvent) => {
       if (!isDraggingRef.current || !containerRef.current) return;
       const rect = containerRef.current.getBoundingClientRect();
       if (activeSplitMode === "horizontal") {
+        if (rect.width <= 0) return;
         const offset = moveEvent.clientX - rect.left;
         const percentage = (offset / rect.width) * 100;
-        updateRatio(percentage);
+        const clamped = Math.min(90, Math.max(10, Math.round(percentage)));
+        latestRatioRef.current = clamped;
+        updateRatio(clamped, false);
       } else if (activeSplitMode === "vertical") {
+        if (rect.height <= 0) return;
         const offset = moveEvent.clientY - rect.top;
         const percentage = (offset / rect.height) * 100;
-        updateRatio(percentage);
+        const clamped = Math.min(90, Math.max(10, Math.round(percentage)));
+        latestRatioRef.current = clamped;
+        updateRatio(clamped, false);
       }
     };
 
     const handleMouseUp = () => {
+      if (isDraggingRef.current) {
+        isDraggingRef.current = false;
+        updateRatio(latestRatioRef.current, true);
+      }
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+      cleanupDragRef.current = null;
+    };
+
+    cleanupDragRef.current = () => {
       isDraggingRef.current = false;
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
@@ -115,19 +145,19 @@ export function SplitPaneContainer({
   const handleKeyDownSeparator = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
       e.preventDefault();
-      updateRatio(currentRatio - 5);
+      updateRatio(currentRatio - 5, true);
     } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
       e.preventDefault();
-      updateRatio(currentRatio + 5);
+      updateRatio(currentRatio + 5, true);
     } else if (e.key === "Home") {
       e.preventDefault();
-      updateRatio(10);
+      updateRatio(10, true);
     } else if (e.key === "End") {
       e.preventDefault();
-      updateRatio(90);
+      updateRatio(90, true);
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      updateRatio(50);
+      updateRatio(50, true);
     }
   };
 

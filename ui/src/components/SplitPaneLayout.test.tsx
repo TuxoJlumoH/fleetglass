@@ -7,7 +7,7 @@ import { SplitPaneContainer } from "./SplitPaneContainer";
 import { TabsArea } from "./TabsArea";
 import { useActionsStore } from "../stores/actions";
 import { initialContextsState, useContextsStore } from "../stores/contexts";
-import { useLayoutStore } from "../stores/layout";
+import { SPLIT_RATIO_STORAGE_KEY, reloadLayoutStore, useLayoutStore } from "../stores/layout";
 import {
   resetPodsStore,
   setQueryFetcher,
@@ -77,6 +77,7 @@ function fakePage(rows: Row[]): Page {
 
 describe("05-03 Split view & multi-pane layout manager", () => {
   beforeEach(() => {
+    localStorage.clear();
     useContextsStore.setState({
       ...initialContextsState,
       contexts: [
@@ -134,6 +135,7 @@ describe("05-03 Split view & multi-pane layout manager", () => {
   });
 
   afterEach(() => {
+    localStorage.clear();
     clearMocks();
     delete (globalThis as { isTauri?: boolean }).isTauri;
     useActionsStore.getState().setSelection(null);
@@ -276,6 +278,223 @@ describe("05-03 Split view & multi-pane layout manager", () => {
       await user.click(closeBtn);
       expect(useLayoutStore.getState().splitMode).toBe("none");
       expect(screen.queryByTestId("split-pane-secondary")).not.toBeInTheDocument();
+    });
+
+    it("does not write to localStorage on mousemove, persists to localStorage after drag end (mouseup)", () => {
+      render(
+        <SplitPaneContainer
+          splitMode="horizontal"
+          primary={<div data-testid="prim">Primary</div>}
+          secondary={<div data-testid="sec">Secondary</div>}
+        />,
+      );
+
+      const divider = screen.getByRole("separator", { name: /split pane resize handle/i });
+      expect(divider).toHaveAttribute("aria-valuenow", "50");
+
+      const container = screen.getByTestId("split-pane-container");
+      vi.spyOn(container, "getBoundingClientRect").mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 1000,
+        height: 600,
+        right: 1000,
+        bottom: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+
+      const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+
+      // Start dragging
+      fireEvent.mouseDown(divider, { clientX: 500, clientY: 300 });
+
+      // Move mouse multiple times: store ratio changes, but no writes to localStorage
+      fireEvent.mouseMove(window, { clientX: 650, clientY: 300 });
+      expect(useLayoutStore.getState().splitRatio).toBe(65);
+      expect(setItemSpy).not.toHaveBeenCalled();
+
+      fireEvent.mouseMove(window, { clientX: 700, clientY: 300 });
+      expect(useLayoutStore.getState().splitRatio).toBe(70);
+      expect(setItemSpy).not.toHaveBeenCalled();
+
+      // Release mouse (drag end): persists to localStorage
+      fireEvent.mouseUp(window);
+      expect(setItemSpy).toHaveBeenCalledWith(SPLIT_RATIO_STORAGE_KEY, "70");
+      expect(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY)).toBe("70");
+      expect(useLayoutStore.getState().splitRatio).toBe(70);
+      expect(divider).toHaveAttribute("aria-valuenow", "70");
+    });
+
+    it("persists to localStorage after keyboard step (Arrow keys, Home, End)", () => {
+      render(
+        <SplitPaneContainer
+          splitMode="horizontal"
+          primary={<div>Left</div>}
+          secondary={<div>Right</div>}
+        />,
+      );
+
+      const divider = screen.getByRole("separator", { name: /split pane resize handle/i });
+      expect(divider).toHaveAttribute("aria-valuenow", "50");
+
+      // ArrowRight increases by 5% and persists
+      fireEvent.keyDown(divider, { key: "ArrowRight" });
+      expect(useLayoutStore.getState().splitRatio).toBe(55);
+      expect(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY)).toBe("55");
+      expect(divider).toHaveAttribute("aria-valuenow", "55");
+
+      // ArrowLeft decreases by 5% and persists
+      fireEvent.keyDown(divider, { key: "ArrowLeft" });
+      expect(useLayoutStore.getState().splitRatio).toBe(50);
+      expect(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY)).toBe("50");
+
+      // End sets ratio to 90% and persists
+      fireEvent.keyDown(divider, { key: "End" });
+      expect(useLayoutStore.getState().splitRatio).toBe(90);
+      expect(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY)).toBe("90");
+
+      // Home sets ratio to 10% and persists
+      fireEvent.keyDown(divider, { key: "Home" });
+      expect(useLayoutStore.getState().splitRatio).toBe(10);
+      expect(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY)).toBe("10");
+    });
+
+    it("Enter and Space reset ratio to 50 and persist to localStorage", () => {
+      useLayoutStore.getState().setSplitRatio(75);
+      expect(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY)).toBe("75");
+
+      const { rerender } = render(
+        <SplitPaneContainer
+          splitMode="horizontal"
+          primary={<div>Left</div>}
+          secondary={<div>Right</div>}
+        />,
+      );
+
+      const divider = screen.getByRole("separator", { name: /split pane resize handle/i });
+      expect(divider).toHaveAttribute("aria-valuenow", "75");
+
+      // Enter resets to 50 and persists
+      fireEvent.keyDown(divider, { key: "Enter" });
+      expect(useLayoutStore.getState().splitRatio).toBe(50);
+      expect(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY)).toBe("50");
+      expect(divider).toHaveAttribute("aria-valuenow", "50");
+
+      // Change ratio to 80
+      act(() => {
+        useLayoutStore.getState().setSplitRatio(80);
+      });
+      rerender(
+        <SplitPaneContainer
+          splitMode="horizontal"
+          primary={<div>Left</div>}
+          secondary={<div>Right</div>}
+        />,
+      );
+      expect(divider).toHaveAttribute("aria-valuenow", "80");
+
+      // Space resets to 50 and persists
+      fireEvent.keyDown(divider, { key: " " });
+      expect(useLayoutStore.getState().splitRatio).toBe(50);
+      expect(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY)).toBe("50");
+      expect(divider).toHaveAttribute("aria-valuenow", "50");
+    });
+
+    it("50/50 button resets to 50 and persists to localStorage", async () => {
+      const user = userEvent.setup();
+      useLayoutStore.getState().setSplitRatio(70);
+      expect(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY)).toBe("70");
+
+      render(<TabsArea />);
+
+      act(() => {
+        useLayoutStore.getState().setSplitMode("horizontal");
+        useLayoutStore.getState().setSecondaryView("resources");
+      });
+
+      const divider = screen.getByRole("separator", { name: /split pane resize handle/i });
+      expect(divider).toHaveAttribute("aria-valuenow", "70");
+
+      const resetBtn = screen.getByRole("button", { name: "Reset 50/50" });
+      await user.click(resetBtn);
+
+      expect(useLayoutStore.getState().splitRatio).toBe(50);
+      expect(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY)).toBe("50");
+      expect(divider).toHaveAttribute("aria-valuenow", "50");
+    });
+
+    it("split ratio survives close/reopen of the split and app restart", () => {
+      // 1. Initial state: open split and set ratio to 65%
+      act(() => {
+        useLayoutStore.getState().setSplitMode("horizontal");
+        useLayoutStore.getState().setSplitRatio(65);
+      });
+
+      const { unmount } = render(<TabsArea />);
+      const divider = screen.getByRole("separator", { name: /split pane resize handle/i });
+      expect(divider).toHaveAttribute("aria-valuenow", "65");
+      expect(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY)).toBe("65");
+
+      // 2. Close the split view
+      act(() => {
+        useLayoutStore.getState().setSplitMode("none");
+      });
+      expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+      // Store still holds the ratio
+      expect(useLayoutStore.getState().splitRatio).toBe(65);
+
+      // 3. Reopen the split view: ratio survives
+      act(() => {
+        useLayoutStore.getState().setSplitMode("horizontal");
+      });
+      const reopenedDivider = screen.getByRole("separator", { name: /split pane resize handle/i });
+      expect(reopenedDivider).toHaveAttribute("aria-valuenow", "65");
+
+      // 4. App restart simulation: unmount, reloadLayoutStore from localStorage
+      unmount();
+      reloadLayoutStore();
+      expect(useLayoutStore.getState().splitRatio).toBe(65);
+
+      render(<TabsArea />);
+      const restartDivider = screen.getByRole("separator", { name: /split pane resize handle/i });
+      expect(restartDivider).toHaveAttribute("aria-valuenow", "65");
+    });
+
+    it("shares one ratio value between horizontal and vertical modes", () => {
+      act(() => {
+        useLayoutStore.getState().setSplitMode("horizontal");
+      });
+
+      render(
+        <SplitPaneContainer
+          primary={<div>Left</div>}
+          secondary={<div>Right</div>}
+        />,
+      );
+
+      const divider = screen.getByRole("separator", { name: /split pane resize handle/i });
+      const container = screen.getByTestId("split-pane-container");
+
+      // Resize in horizontal mode to 65
+      fireEvent.keyDown(divider, { key: "ArrowRight" }); // 55
+      fireEvent.keyDown(divider, { key: "ArrowRight" }); // 60
+      fireEvent.keyDown(divider, { key: "ArrowRight" }); // 65
+      expect(useLayoutStore.getState().splitRatio).toBe(65);
+      expect(container).toHaveStyle({
+        gridTemplateColumns: "65% 6px minmax(0, 1fr)",
+      });
+
+      // Switch to vertical mode
+      act(() => {
+        useLayoutStore.getState().toggleSplitOrientation();
+      });
+      expect(useLayoutStore.getState().splitMode).toBe("vertical");
+      expect(useLayoutStore.getState().splitRatio).toBe(65);
+      expect(container).toHaveStyle({
+        gridTemplateRows: "65% 6px minmax(0, 1fr)",
+      });
     });
   });
 
