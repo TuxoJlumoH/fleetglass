@@ -97,7 +97,7 @@ fetch_pinned() {
   mkdir -p "$FG_CACHE_DIR"
   out="$FG_CACHE_DIR/$(basename "$(dirname "$url")")-$(basename "$url")"
   if [[ ! -f "$out" ]] || ! echo "$sum  $out" | sha256sum -c --status; then
-    curl -fsSL --retry 3 -o "$out.tmp" "$url" || die "download failed: $url"
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$out.tmp" "$url" || die "download failed: $url"
     echo "$sum  $out.tmp" | sha256sum -c --status || { rm -f "$out.tmp"; die "sha256 mismatch for $url"; }
     mv "$out.tmp" "$out"
   fi
