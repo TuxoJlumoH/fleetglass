@@ -1,6 +1,8 @@
 //! Detail view helpers (`P1-05`), server-side dry-run diff (`P1-06`), and
 //! additional built-in / CRD [`DynamicObject`] row projections (`P1-03`).
 
+use std::time::Duration;
+
 use k8s_openapi::api::core::v1::{ConfigMap, Event, Namespace, Node, Pod, Secret, Service};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::api::{Api, ApiResource, DynamicObject, ListParams};
@@ -1318,7 +1320,13 @@ pub async fn fetch_resource_detail(
         crate::cert::inspect_resource_certificates(client, kind, res_namespace.as_deref(), &val)
             .await;
 
-    let (endpoints, endpoints_truncated) = crate::endpoints::resource_endpoints(kind, &val);
+    let (endpoints, endpoints_truncated) = if is_http_route_resource(kind, &val) {
+        let parent_gateways =
+            fetch_http_route_parent_gateways(client, res_namespace.as_deref(), &val).await;
+        crate::endpoints::resource_endpoints_with_gateways(kind, &val, &parent_gateways)
+    } else {
+        crate::endpoints::resource_endpoints(kind, &val)
+    };
 
     Ok(ResourceDetail {
         uid,
@@ -1335,6 +1343,137 @@ pub async fn fetch_resource_detail(
         endpoints,
         endpoints_truncated,
     })
+}
+
+fn is_http_route_resource(kind: &str, val: &Value) -> bool {
+    let object_kind = val.get("kind").and_then(Value::as_str).unwrap_or(kind);
+    let is_match = object_kind.eq_ignore_ascii_case("HTTPRoute")
+        || object_kind.eq_ignore_ascii_case("httproutes")
+        || kind.eq_ignore_ascii_case("HTTPRoute")
+        || kind.eq_ignore_ascii_case("httproutes");
+    if !is_match {
+        return false;
+    }
+    let group = val
+        .get("apiVersion")
+        .and_then(Value::as_str)
+        .and_then(|v| v.split_once('/').map(|(g, _)| g));
+    group.is_none_or(|g| g == "gateway.networking.k8s.io")
+}
+
+pub(crate) fn extract_http_route_parent_gateway_targets(
+    route_ns: Option<&str>,
+    val: &Value,
+) -> Vec<(String, String)> {
+    let parent_refs = val
+        .get("spec")
+        .and_then(|s| s.get("parentRefs"))
+        .and_then(|p| {
+            serde_json::from_value::<Vec<crate::endpoints::ParentReference>>(p.clone()).ok()
+        })
+        .unwrap_or_default();
+
+    let default_ns = route_ns.filter(|s| !s.is_empty()).unwrap_or("default");
+    let mut targets = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+
+    for p_ref in parent_refs {
+        let group_ok = p_ref
+            .group
+            .as_deref()
+            .is_none_or(|g| g.is_empty() || g == "gateway.networking.k8s.io");
+        let kind_ok = p_ref
+            .kind
+            .as_deref()
+            .is_none_or(|k| k.is_empty() || k.eq_ignore_ascii_case("Gateway"));
+        let name = p_ref.name.trim();
+
+        if !group_ok || !kind_ok || name.is_empty() {
+            continue;
+        }
+
+        let ns = p_ref
+            .namespace
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(default_ns);
+
+        if seen.insert((ns.to_owned(), name.to_owned())) {
+            targets.push((ns.to_owned(), name.to_owned()));
+            if targets.len() == 8 {
+                break;
+            }
+        }
+    }
+
+    targets
+}
+
+/// For HTTPRoute, fetches at most 8 parent Gateways with the existing kube client
+/// via [`DynamicObject`] (gateway.networking.k8s.io, trying v1 then v1beta1), each
+/// with a short timeout (≤ 2 s); 403/404/timeout skips that parent silently (`F-03`).
+pub(crate) async fn fetch_http_route_parent_gateways(
+    client: &kube::Client,
+    route_ns: Option<&str>,
+    val: &Value,
+) -> Vec<crate::endpoints::GatewayListeners> {
+    let targets = extract_http_route_parent_gateway_targets(route_ns, val);
+    if targets.is_empty() {
+        return Vec::new();
+    }
+
+    let fetch_futs = targets.into_iter().map(|(ns, name)| {
+        let client = client.clone();
+        async move { fetch_single_parent_gateway(&client, &ns, &name).await }
+    });
+
+    let results = futures::future::join_all(fetch_futs).await;
+    results.into_iter().flatten().collect()
+}
+
+async fn fetch_single_parent_gateway(
+    client: &kube::Client,
+    ns: &str,
+    name: &str,
+) -> Option<crate::endpoints::GatewayListeners> {
+    let fetch_fut = async {
+        // Try v1 first
+        let gvk_v1 = kube::api::GroupVersionKind::gvk("gateway.networking.k8s.io", "v1", "Gateway");
+        let mut ar_v1 = ApiResource::from_gvk(&gvk_v1);
+        ar_v1.plural = "gateways".to_string();
+        let api_v1: Api<DynamicObject> = Api::namespaced_with(client.clone(), ns, &ar_v1);
+
+        match api_v1.get(name).await {
+            Ok(obj) => crate::endpoints::GatewayListeners::from_dynamic_object(&obj, ns, name),
+            Err(err) => {
+                if let kube::Error::Api(ref status) = err
+                    && status.code == 403
+                {
+                    return None;
+                }
+                // Try v1beta1
+                let gvk_v1beta1 = kube::api::GroupVersionKind::gvk(
+                    "gateway.networking.k8s.io",
+                    "v1beta1",
+                    "Gateway",
+                );
+                let mut ar_v1beta1 = ApiResource::from_gvk(&gvk_v1beta1);
+                ar_v1beta1.plural = "gateways".to_string();
+                let api_v1beta1: Api<DynamicObject> =
+                    Api::namespaced_with(client.clone(), ns, &ar_v1beta1);
+                match api_v1beta1.get(name).await {
+                    Ok(obj) => {
+                        crate::endpoints::GatewayListeners::from_dynamic_object(&obj, ns, name)
+                    }
+                    Err(_) => None,
+                }
+            }
+        }
+    };
+
+    tokio::time::timeout(Duration::from_secs(2), fetch_fut)
+        .await
+        .unwrap_or_default()
 }
 
 /// Formats a Pod [`k8s_openapi::api::core::v1::Toleration`] into a readable string
@@ -2511,5 +2650,91 @@ data:
         let pod: Pod = serde_json::from_value(pod_json).unwrap();
         let summary = build_pod_summary(&pod);
         assert_eq!(summary.uses.len(), 100);
+    }
+
+    #[test]
+    fn is_http_route_resource_detection() {
+        let hr = json!({
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "kind": "HTTPRoute",
+            "metadata": { "name": "my-route" }
+        });
+        assert!(is_http_route_resource("HTTPRoute", &hr));
+        assert!(is_http_route_resource("httproutes", &hr));
+
+        let foreign_hr = json!({
+            "apiVersion": "custom.io/v1",
+            "kind": "HTTPRoute",
+            "metadata": { "name": "foreign" }
+        });
+        assert!(!is_http_route_resource("HTTPRoute", &foreign_hr));
+
+        let svc = json!({
+            "apiVersion": "v1",
+            "kind": "Service",
+            "metadata": { "name": "svc" }
+        });
+        assert!(!is_http_route_resource("Service", &svc));
+    }
+
+    #[test]
+    fn extract_http_route_parent_gateway_targets_matching_and_capping() {
+        let mut refs = Vec::new();
+        // 10 unique valid gateways
+        for i in 1..=10 {
+            refs.push(json!({
+                "name": format!("gw-{i}"),
+                "namespace": "custom-ns"
+            }));
+        }
+        // Duplicate gw-1
+        refs.push(json!({
+            "name": "gw-1",
+            "namespace": "custom-ns"
+        }));
+        // Foreign kind
+        refs.push(json!({
+            "kind": "Service",
+            "name": "svc-parent"
+        }));
+        // Foreign group
+        refs.push(json!({
+            "group": "foreign.io",
+            "name": "foreign-parent"
+        }));
+        // Empty name
+        refs.push(json!({
+            "name": ""
+        }));
+        // Default namespace
+        refs.push(json!({
+            "name": "gw-default-ns"
+        }));
+
+        let hr = json!({
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "kind": "HTTPRoute",
+            "spec": {
+                "parentRefs": refs
+            }
+        });
+
+        let targets = extract_http_route_parent_gateway_targets(Some("tenant-a"), &hr);
+        // Capped at 8 targets
+        assert_eq!(targets.len(), 8);
+        assert_eq!(targets[0], ("custom-ns".to_owned(), "gw-1".to_owned()));
+        assert_eq!(targets[7], ("custom-ns".to_owned(), "gw-8".to_owned()));
+
+        // Test namespace defaulting
+        let single_ref = json!({
+            "spec": {
+                "parentRefs": [{ "name": "my-gw" }]
+            }
+        });
+        let t1 = extract_http_route_parent_gateway_targets(Some("my-ns"), &single_ref);
+        assert_eq!(t1, vec![("my-ns".to_owned(), "my-gw".to_owned())]);
+
+        let t2 = extract_http_route_parent_gateway_targets(None, &single_ref);
+        assert_eq!(t2, vec![("default".to_owned(), "my-gw".to_owned())]);
     }
 }
