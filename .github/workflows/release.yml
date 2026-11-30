@@ -121,6 +121,8 @@ jobs:
           EOF
 
       - name: Collect bundles, SBOM, and SHA-256 checksums
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           mkdir -p dist-artifacts
@@ -141,6 +143,22 @@ jobs:
                 -name '*.sig' \
               \) -print0
             )
+          fi
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+            mac_arch="x64"
+            if [[ "${RUNNER_ARCH:-}" == "ARM64" || "$(uname -m)" == "arm64" ]]; then
+              mac_arch="aarch64"
+            fi
+            tag_ver="${TAG#v}"
+            if [[ -z "$tag_ver" ]]; then
+              tag_ver="$(node -p 'require("./ui/package.json").version' 2>/dev/null || echo "0.0.0")"
+            fi
+            if [[ -f dist-artifacts/Fleetglass.app.tar.gz ]]; then
+              mv dist-artifacts/Fleetglass.app.tar.gz "dist-artifacts/Fleetglass_${tag_ver}_${mac_arch}.app.tar.gz"
+            fi
+            if [[ -f dist-artifacts/Fleetglass.app.tar.gz.sig ]]; then
+              mv dist-artifacts/Fleetglass.app.tar.gz.sig "dist-artifacts/Fleetglass_${tag_ver}_${mac_arch}.app.tar.gz.sig"
+            fi
           fi
           (
             cd dist-artifacts
@@ -342,6 +360,16 @@ jobs:
               name="${f##*/}"
               case "$name" in
                 SHA256SUMS-*|sbom-*.json) ;;
+                Fleetglass.app.tar.gz)
+                  arch="x64"
+                  if [[ "$job" =~ (arm|macos-latest) ]]; then arch="aarch64"; fi
+                  cp "$f" "upload/Fleetglass_${TAG#v}_${arch}.app.tar.gz"
+                  ;;
+                Fleetglass.app.tar.gz.sig)
+                  arch="x64"
+                  if [[ "$job" =~ (arm|macos-latest) ]]; then arch="aarch64"; fi
+                  cp "$f" "upload/Fleetglass_${TAG#v}_${arch}.app.tar.gz.sig"
+                  ;;
                 *) cp "$f" upload/ ;;
               esac
             done

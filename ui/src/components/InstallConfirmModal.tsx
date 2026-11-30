@@ -23,6 +23,8 @@ export function InstallConfirmModal() {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !installing) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         close();
       }
     };

@@ -263,9 +263,12 @@ jobs:
       - name: Test latest.json manifest generation
         run: scripts/test-generate-latest-json.sh
 
+      - name: Test Cask rendering
+        run: scripts/test-render-cask.sh
+
       - name: Render Cask formula
         run: |
-          scripts/render-cask.sh v0.5.0
+          scripts/render-cask.sh --dry-run v0.5.0
           cat packaging/homebrew/fleetglass.rb
 
       - name: brew style

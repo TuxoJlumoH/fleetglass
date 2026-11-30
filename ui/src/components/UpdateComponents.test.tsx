@@ -113,6 +113,41 @@ describe("Update UI Components", () => {
       expect(screen.getByTestId("notes-install-btn")).toBeInTheDocument();
     });
 
+    it("displays valid formatted date or safely falls back on unparseable date", () => {
+      // RFC 3339 date
+      useUpdaterStore.setState({
+        releaseNotesModalOpen: true,
+        availableUpdate: {
+          currentVersion: "0.5.0",
+          version: "0.5.1",
+          notes: "Some notes",
+          pubDate: "2026-12-01T12:00:00Z",
+          canInstall: true,
+          packageManagerInstruction: null,
+        },
+      });
+      const { unmount } = render(<ReleaseNotesModal />);
+      expect(screen.getByText(/Released on/)).toBeInTheDocument();
+      expect(screen.queryByText(/Invalid Date/)).not.toBeInTheDocument();
+      unmount();
+
+      // Unparseable string fallback
+      useUpdaterStore.setState({
+        releaseNotesModalOpen: true,
+        availableUpdate: {
+          currentVersion: "0.5.0",
+          version: "0.5.1",
+          notes: "Some notes",
+          pubDate: "Not-A-Date",
+          canInstall: true,
+          packageManagerInstruction: null,
+        },
+      });
+      render(<ReleaseNotesModal />);
+      expect(screen.getByText("Released on Not-A-Date")).toBeInTheDocument();
+      expect(screen.queryByText(/Invalid Date/)).not.toBeInTheDocument();
+    });
+
     it("registers with backLayers when open and closes on back gesture", () => {
       const closeMock = vi.fn();
       useUpdaterStore.setState({
@@ -206,6 +241,46 @@ describe("Update UI Components", () => {
       const closed = closeTopBackLayer();
       expect(closed).toBe(true);
       expect(closeMock).toHaveBeenCalled();
+    });
+
+    it("closes on Escape when no nested modal is open", () => {
+      const closeSettings = vi.fn();
+      useUpdaterStore.setState({
+        settingsModalOpen: true,
+        closeSettingsModal: closeSettings,
+        releaseNotesModalOpen: false,
+        installConfirmModalOpen: false,
+      });
+      render(<SettingsModal />);
+
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(closeSettings).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores Escape when releaseNotesModalOpen or installConfirmModalOpen is true", () => {
+      const closeSettings = vi.fn();
+      useUpdaterStore.setState({
+        settingsModalOpen: true,
+        closeSettingsModal: closeSettings,
+        releaseNotesModalOpen: true,
+        installConfirmModalOpen: false,
+      });
+      const { rerender } = render(<SettingsModal />);
+
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(closeSettings).not.toHaveBeenCalled();
+
+      // Also when installConfirmModalOpen is true
+      useUpdaterStore.setState({
+        settingsModalOpen: true,
+        closeSettingsModal: closeSettings,
+        releaseNotesModalOpen: false,
+        installConfirmModalOpen: true,
+      });
+      rerender(<SettingsModal />);
+
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(closeSettings).not.toHaveBeenCalled();
     });
   });
 });

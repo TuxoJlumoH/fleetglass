@@ -16,6 +16,8 @@ export function ReleaseNotesModal() {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         close();
       }
     };
@@ -54,11 +56,17 @@ export function ReleaseNotesModal() {
               <X size={16} aria-hidden="true" />
             </button>
           </div>
-          {availableUpdate.pubDate && (
-            <p className="action-confirm-dialog__note">
-              Released on {new Date(availableUpdate.pubDate).toLocaleDateString()}
-            </p>
-          )}
+          {availableUpdate.pubDate && (() => {
+            const date = new Date(availableUpdate.pubDate);
+            const dateStr = Number.isNaN(date.getTime())
+              ? availableUpdate.pubDate
+              : date.toLocaleDateString();
+            return (
+              <p className="action-confirm-dialog__note">
+                Released on {dateStr}
+              </p>
+            );
+          })()}
         </header>
 
         <div className="action-confirm-dialog__body" style={{ maxHeight: "60vh", overflowY: "auto" }}>

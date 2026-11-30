@@ -95,6 +95,20 @@ describe("useUpdaterStore", () => {
     expect(update?.packageManagerInstruction).toBe("Update through your package manager");
   });
 
+  it("does not update lastCheckTime or localStorage on failed update check", async () => {
+    localStorage.clear();
+    useUpdaterStore.setState({ lastCheckTime: null, error: null });
+    vi.mocked(commands.checkForUpdate).mockResolvedValue({
+      status: "error",
+      error: { kind: "updateCheckFailed", message: "Network offline" },
+    });
+    const update = await useUpdaterStore.getState().checkForUpdates(false);
+    expect(update).toBeNull();
+    expect(useUpdaterStore.getState().lastCheckTime).toBeNull();
+    expect(localStorage.getItem("fleetglass:updater:lastCheckTime")).toBeNull();
+    expect(useUpdaterStore.getState().error).toBe("Network offline");
+  });
+
   it("handles install update for non-replaceable or replaceable builds", async () => {
     useUpdaterStore.setState({ installConfirmModalOpen: true });
     vi.mocked(commands.installUpdate).mockResolvedValue({

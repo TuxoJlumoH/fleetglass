@@ -19,16 +19,16 @@ cask "fleetglass" do
 
   app "Fleetglass.app"
 
-  caveats <<~EOS
-    Fleetglass is not notarized by Apple. If macOS prevents opening it,
-    right-click the app in Finder and choose Open, or run:
-      xattr -d com.apple.quarantine /Applications/Fleetglass.app
-  EOS
-
   zap trash: [
     "~/Library/Application Support/dev.fleetglass.Fleetglass",
     "~/Library/Caches/dev.fleetglass.Fleetglass",
     "~/Library/Preferences/dev.fleetglass.Fleetglass.plist",
     "~/Library/Saved Application State/dev.fleetglass.Fleetglass.savedState",
   ]
+
+  caveats <<~EOS
+    Fleetglass is not notarized by Apple. If macOS prevents opening it,
+    right-click the app in Finder and choose Open, or run:
+      xattr -d com.apple.quarantine /Applications/Fleetglass.app
+  EOS
 end

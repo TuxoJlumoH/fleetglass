@@ -1142,6 +1142,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-updater",
  "tauri-specta",
+ "time",
  "tokio",
 ]
 

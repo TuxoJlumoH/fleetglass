@@ -61,11 +61,11 @@ trusted comment: timestamp:1733000000
 0.5.0" > "${MOCK_DIR}/fleetglass_0.5.0_aarch64.AppImage.sig"
 
 # Darwin aarch64 (.app.tar.gz)
-echo "darwin.arm64.tar.gz content" > "${MOCK_DIR}/Fleetglass_0.5.0_arm64.app.tar.gz"
+echo "darwin.arm64.tar.gz content" > "${MOCK_DIR}/Fleetglass_0.5.0_aarch64.app.tar.gz"
 echo "untrusted comment: signature from minisign secret key
 RWQ79DQncybbodeybGf+TTF4pFRsVkpv0IzeWR5QSpmOdJHI04P3N54+QDARWIN_ARM64
 trusted comment: timestamp:1733000000
-0.5.0" > "${MOCK_DIR}/Fleetglass_0.5.0_arm64.app.tar.gz.sig"
+0.5.0" > "${MOCK_DIR}/Fleetglass_0.5.0_aarch64.app.tar.gz.sig"
 
 # Darwin x86_64 (.app.tar.gz)
 echo "darwin.x64.tar.gz content" > "${MOCK_DIR}/Fleetglass_0.5.0_x64.app.tar.gz"
@@ -99,7 +99,7 @@ if (!manifest.platforms["linux-x86_64"].url.includes("fleetglass_0.5.0_amd64.App
 if (!manifest.platforms["windows-x86_64"].url.includes("Fleetglass_0.5.0_x64-setup.exe")) {
   throw new Error("Invalid url for windows-x86_64");
 }
-if (!manifest.platforms["darwin-aarch64"].url.includes("Fleetglass_0.5.0_arm64.app.tar.gz")) {
+if (!manifest.platforms["darwin-aarch64"].url.includes("Fleetglass_0.5.0_aarch64.app.tar.gz")) {
   throw new Error("Invalid url for darwin-aarch64");
 }
 console.log("OK: Release manifest successfully extracted real signature contents and generated platform URLs");

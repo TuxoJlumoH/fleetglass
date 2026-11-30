@@ -98,9 +98,9 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
     set({ checking: true, error: null });
     try {
       const res = await commands.checkForUpdate(manual);
-      const now = Date.now();
-      saveLastCheckTime(now);
       if (res.status === "ok") {
+        const now = Date.now();
+        saveLastCheckTime(now);
         set({
           checking: false,
           availableUpdate: res.data,
@@ -111,7 +111,6 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
         set({
           checking: false,
           error: res.error.message,
-          lastCheckTime: now,
         });
         return null;
       }

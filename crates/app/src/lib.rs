@@ -2780,7 +2780,10 @@ async fn check_for_update(
                 current_version: u.current_version.clone(),
                 version: u.version.clone(),
                 notes: u.body.clone(),
-                pub_date: u.date.map(|d| d.to_string()),
+                pub_date: u.date.and_then(|d| {
+                    d.format(&time::format_description::well_known::Rfc3339)
+                        .ok()
+                }),
                 can_install,
                 package_manager_instruction,
             })),

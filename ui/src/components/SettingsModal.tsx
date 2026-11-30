@@ -17,6 +17,8 @@ const THEMES: readonly { id: ThemePreference; label: string }[] = [
 export function SettingsModal() {
   const open = useUpdaterStore((s) => s.settingsModalOpen);
   const close = useUpdaterStore((s) => s.closeSettingsModal);
+  const releaseNotesModalOpen = useUpdaterStore((s) => s.releaseNotesModalOpen);
+  const installConfirmModalOpen = useUpdaterStore((s) => s.installConfirmModalOpen);
   const version = useAppInfoStore((s) => s.version);
   const theme = useSettingsStore((s) => s.theme);
   const setTheme = useSettingsStore((s) => s.setTheme);
@@ -34,6 +36,10 @@ export function SettingsModal() {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (e.defaultPrevented || releaseNotesModalOpen || installConfirmModalOpen) {
+          return;
+        }
+        e.preventDefault();
         close();
       }
     };
@@ -41,7 +47,7 @@ export function SettingsModal() {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, close]);
+  }, [open, close, releaseNotesModalOpen, installConfirmModalOpen]);
 
   if (!open) return null;
 
