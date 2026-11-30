@@ -1654,7 +1654,7 @@ export type ResourceDetail_Deserialize = {
 	eventsTruncated?: boolean,
 	pod?: PodSummary_Deserialize | null,
 	certificates?: CertificateInfo[],
-	/**  Browser endpoints of an Ingress, Gateway or HTTPRoute, capped at 50 (`05-05`). */
+	/**  Browser endpoints of a Service, Ingress, Gateway or HTTPRoute, capped at 50 (`05-05`, `F-02`). */
 	endpoints?: ResourceEndpoint[],
 	endpointsTruncated?: boolean,
 };
@@ -1672,12 +1672,12 @@ export type ResourceDetail_Serialize = {
 	eventsTruncated: boolean,
 	pod: PodSummary_Serialize | null,
 	certificates: CertificateInfo[],
-	/**  Browser endpoints of an Ingress, Gateway or HTTPRoute, capped at 50 (`05-05`). */
+	/**  Browser endpoints of a Service, Ingress, Gateway or HTTPRoute, capped at 50 (`05-05`, `F-02`). */
 	endpoints: ResourceEndpoint[],
 	endpointsTruncated: boolean,
 };
 
-/**  A URL derived from an Ingress / Gateway / HTTPRoute spec (`05-05`). */
+/**  A URL derived from a Service, Ingress, Gateway or HTTPRoute (`05-05`, `F-02`). */
 export type ResourceEndpoint = {
 	/**  Normalised URL, or a display pattern such as `https://*.example.com/` when not openable. */
 	url: string,

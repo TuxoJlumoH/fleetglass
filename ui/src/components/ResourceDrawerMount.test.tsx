@@ -1204,6 +1204,87 @@ spec:
     ).toBeInTheDocument();
   });
 
+  it("F-02: renders ENDPOINTS card for LoadBalancer Service with hostname and IP endpoints", async () => {
+    const serviceRow: Row = {
+      uid: "uid-svc-1",
+      cluster: "kind-dev",
+      kind: "Service",
+      namespace: "default",
+      name: "lb-service",
+      status: "healthy",
+      statusReason: "Active",
+      cells: [
+        { type: "text", value: "lb-service" },
+        { type: "status", value: { label: "Active", phase: "healthy" } },
+        { type: "timestamp", value: "2026-03-30T00:00:00Z" },
+      ],
+      labels: [],
+      custom: [],
+    };
+
+    const serviceDetail: ResourceDetail = {
+      uid: "uid-svc-1",
+      cluster: "kind-dev",
+      kind: "Service",
+      namespace: "default",
+      name: "lb-service",
+      yaml: `apiVersion: v1
+kind: Service
+metadata:
+  name: lb-service
+  namespace: default
+spec:
+  type: LoadBalancer
+  ports:
+  - name: http
+    port: 80
+status:
+  loadBalancer:
+    ingress:
+    - hostname: lb.example.com
+    - ip: 203.0.113.1
+`,
+      related: [],
+      events: [],
+      eventsTruncated: false,
+      pod: null,
+      certificates: [],
+      endpoints: [
+        {
+          url: "http://lb.example.com/",
+          openable: true,
+          source: "loadBalancer lb.example.com port http",
+        },
+        {
+          url: "http://203.0.113.1/",
+          openable: false,
+          source: "loadBalancer 203.0.113.1 port http",
+        },
+      ],
+      endpointsTruncated: false,
+    };
+
+    render(
+      <ResourceDrawer
+        row={serviceRow}
+        detail={serviceDetail}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId("summary-endpoints-card")).toBeInTheDocument();
+    expect(screen.getByText("http://lb.example.com/")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Open in browser http://lb.example.com/" }),
+    ).toBeInTheDocument();
+
+    expect(screen.getByText("http://203.0.113.1/")).toBeInTheDocument();
+    expect(screen.getByTestId("endpoint-not-openable-1")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Open in browser http://203.0.113.1/" }),
+    ).toBeNull();
+  });
+
   it("05-05: renders active port forwards with Open in browser button in pod port-forward card", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();

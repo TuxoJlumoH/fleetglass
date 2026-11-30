@@ -869,14 +869,14 @@ pub struct ResourceDetail {
     pub pod: Option<PodSummary>,
     #[serde(default)]
     pub certificates: Vec<CertificateInfo>,
-    /// Browser endpoints of an Ingress, Gateway or HTTPRoute, capped at 50 (`05-05`).
+    /// Browser endpoints of a Service, Ingress, Gateway or HTTPRoute, capped at 50 (`05-05`, `F-02`).
     #[serde(default)]
     pub endpoints: Vec<ResourceEndpoint>,
     #[serde(default)]
     pub endpoints_truncated: bool,
 }
 
-/// A URL derived from an Ingress / Gateway / HTTPRoute spec (`05-05`).
+/// A URL derived from a Service, Ingress, Gateway or HTTPRoute (`05-05`, `F-02`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
