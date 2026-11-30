@@ -1,11 +1,12 @@
 /// <reference types="vitest/config" />
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { frozenPrototypeCompat } from "./vite/frozenPrototypeCompat";
 
 // Tauri convention: fixed dev port, fail instead of picking another one.
 export default defineConfig({
   base: "./",
-  plugins: [react()],
+  plugins: [frozenPrototypeCompat(), react()],
   clearScreen: false,
   server: {
     port: 1420,
@@ -20,7 +21,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: false,
     setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "vite/**/*.test.ts"],
     css: false,
   },
 });
