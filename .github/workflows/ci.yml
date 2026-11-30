@@ -266,16 +266,22 @@ jobs:
       - name: Test Cask rendering
         run: scripts/test-render-cask.sh
 
-      - name: Render Cask formula
+      - name: Render Cask formula (real v0.5.0 checksums)
         run: |
-          scripts/render-cask.sh --dry-run v0.5.0
+          scripts/render-cask.sh v0.5.0
           cat packaging/homebrew/fleetglass.rb
 
+      # Lint inside a throwaway tap so brew applies tap cask rules, not Homebrew's own repo rules.
       - name: brew style
-        run: brew style packaging/homebrew/fleetglass.rb
-
-      - name: brew audit
-        run: brew audit --cask --strict packaging/homebrew/fleetglass.rb || true
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_FROM_API: "1"
+        run: |
+          brew tap-new --no-git fleetglass-ci/test
+          tap_dir="$(brew --repository fleetglass-ci/test)"
+          mkdir -p "$tap_dir/Casks"
+          cp packaging/homebrew/fleetglass.rb "$tap_dir/Casks/fleetglass.rb"
+          brew style "$tap_dir/Casks/fleetglass.rb"
 
   dco:
     name: DCO sign-off

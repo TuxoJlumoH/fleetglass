@@ -66,7 +66,7 @@ else
   # Attempt download from GitHub Releases
   DOWNLOAD_URL="https://github.com/TuxoJlumoH/fleetglass/releases/download/${TAG}/SHA256SUMS.txt"
   echo "Fetching SHA256SUMS from ${DOWNLOAD_URL}..." >&2
-  if ! SUMS_DATA="$(curl -fsSL "$DOWNLOAD_URL" 2>/dev/null)"; then
+  if ! SUMS_DATA="$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 "$DOWNLOAD_URL" 2>/dev/null)"; then
     echo "Warning: Could not fetch SHA256SUMS from GitHub. Looking for local dmgs or fallback..." >&2
   fi
 fi
