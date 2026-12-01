@@ -25,7 +25,7 @@ Homebrew distribution is hosted via the project tap repository: `TuxoJlumoH/home
 
 1. Once the GitHub release has finished building, render the cask for the release tag:
    ```bash
-   scripts/render-cask.sh v0.5.0
+   scripts/render-cask.sh v0.6.0
    ```
    This populates version and SHA-256 checksums from `SHA256SUMS.txt` into `packaging/homebrew/fleetglass.rb`.
 
@@ -36,7 +36,7 @@ Homebrew distribution is hosted via the project tap repository: `TuxoJlumoH/home
    cp packaging/homebrew/fleetglass.rb /tmp/homebrew-fleetglass/Casks/fleetglass.rb
    cd /tmp/homebrew-fleetglass
    git add Casks/fleetglass.rb
-   git commit -s -m "feat: release Fleetglass 0.5.0"
+   git commit -s -m "feat: release Fleetglass 0.6.0"
    git push origin main
    ```
 

@@ -138,7 +138,7 @@ jobs:
                 -name '*.dmg' -o \
                 -name '*.msi' -o \
                 -name '*.exe' -o \
-                -name '*.tar.gz' -o \
+                -name '*.app.tar.gz' -o \
                 -name '*.zip' -o \
                 -name '*.sig' \
               \) -print0
