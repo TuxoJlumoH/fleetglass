@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="Licence: Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-blue"></a>
-  <a href="https://github.com/TuxoJlumoH/fleetglass/releases"><img alt="Version: 0.5.0" src="https://img.shields.io/badge/release-v0.5.0-green"></a>
+  <a href="https://github.com/TuxoJlumoH/fleetglass/releases"><img alt="Version: 0.6.0" src="https://img.shields.io/badge/release-v0.6.0-green"></a>
   <img alt="Platforms: Linux | macOS | Windows | Android" src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Android-lightgrey">
   <img alt="Built with Tauri 2 + Rust" src="https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-dea584">
 </p>
@@ -86,7 +86,7 @@ Download pre-built binaries from [Releases](https://github.com/TuxoJlumoH/fleetg
 |---|---|---|
 | **Android** (10+, API 29+) | `fleetglass-android-arm64-v8a.apk`<br>`fleetglass-android-x86_64.apk` | Standalone client. See [Android Verification Guide](docs/VERIFYING_APK.md). |
 | **Linux** (x64 / ARM64) | `.AppImage`, `.deb`, `.rpm` (`amd64`/`x86_64` or `arm64`/`aarch64`) | Flatpak and AUR are planned. |
-| **macOS** (Apple Silicon / Intel) | `Fleetglass_<version>_aarch64.dmg` / `Fleetglass_<version>_x64.dmg` | Not notarized yet: run `xattr -dr com.apple.quarantine /Applications/Fleetglass.app`, or **System Settings → Privacy & Security → Open Anyway**. Intel builds start with v0.4.1. |
+| **macOS** (Apple Silicon / Intel) | `Fleetglass_<version>_aarch64.dmg` / `Fleetglass_<version>_x64.dmg` | Not notarized yet: run `xattr -dr com.apple.quarantine /Applications/Fleetglass.app`, or **System Settings → Privacy & Security → Open Anyway**. Intel builds start with v0.4.1. Or with Homebrew: `brew install --cask TuxoJlumoH/fleetglass/fleetglass`. |
 | **Windows** (10/11 x64) | `Fleetglass_<version>_x64-setup.exe` or `.msi` | SmartScreen warning on first launch: **More info → Run anyway**. |
 
 > [!NOTE]
@@ -131,13 +131,9 @@ The frontend never receives unbounded JSON payloads; the Rust backend executes w
 
 ## Roadmap
 
-Shipped in **v0.5.0**: per-namespace watcher fallback, in-app PTY terminal, split view, YAML schema
-validation and autocomplete, and Open in browser. See the [changelog](CHANGELOG.md).
-
-Next up ([details](docs/PLAN.md#phase-05-distribution-packaging--daily-driver-polish-active-2026-11-13)):
-
-- **Signed In-App Auto-Updater:** `tauri-plugin-updater` with signature verification.
-- **Expanded Packaging:** Flatpak, AUR (`PKGBUILD`), Homebrew Cask and winget.
+Shipped in **v0.6.0**: signed in-app updates (opt-in) and a Homebrew Cask. **v0.5.0** brought the
+per-namespace watcher fallback, in-app PTY terminal, split view, YAML schema validation and Open in
+browser. See the [changelog](CHANGELOG.md).
 
 ---
 
