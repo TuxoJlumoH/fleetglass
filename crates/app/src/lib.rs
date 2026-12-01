@@ -14,8 +14,8 @@ use fleetglass_core::api::{
     ActionRequest, AppInfo, AppPage, AppQuerySpec, AuditEntry, AuditLogPage, ClusterGroup,
     ColumnLayout, CompareOptions, ConnectionStatus, ContextList, ContextSettings, DiagnosticReport,
     DiffResult, ErrorKind, ExecSpec, HelmReleasePage, HelmReleaseSummary, HelmRevisionDiff,
-    InstallUpdateResult, IpcError, KindCount, MetricsRange, MutatingAction, MuxLogEvent,
-    OverviewData, Page, PageDelta, PluginManifest, PodUsageSeries, PortForwardInfo,
+    InstallUpdateResult, InstallUpdateStatus, IpcError, KindCount, MetricsRange, MutatingAction,
+    MuxLogEvent, OverviewData, Page, PageDelta, PluginManifest, PodUsageSeries, PortForwardInfo,
     PrometheusConfig, PrometheusDetection, QuerySpec, ResourceDetail, ResourceSchemaResult,
     RightSizingReport, SavedFile, SavedPortForward, TeamSettingsSummary, UpdateInfo,
     WorkloadLogTarget, WorkloadSelector,
@@ -2791,16 +2791,28 @@ async fn check_for_update(
         }
     }
 
-    #[cfg(not(desktop))]
+    #[cfg(target_os = "android")]
+    {
+        let _ = (can_install, package_manager_instruction);
+        let endpoint = updater::extract_updater_endpoint(&app.config().plugins.0);
+        let current_version = app.package_info().version.to_string();
+        let selected =
+            updater::check_android_update(endpoint, &current_version, std::env::consts::ARCH)
+                .await?;
+        Ok(selected.map(|s| s.info))
+    }
+
+    #[cfg(not(any(desktop, target_os = "android")))]
     {
         let _ = (app, can_install, package_manager_instruction);
         Ok(None)
     }
 }
 
-/// Downloads and installs a pending update, then restarts the app (`05-06`).
-/// Installs that the updater can't replace (deb, rpm, Homebrew, Android)
+/// Downloads and installs a pending update (`05-06`, `F-04`).
+/// Installs that the updater can't replace (deb, rpm, Homebrew)
 /// report "update through your package manager" instead of attempting an install.
+/// On Android, downloads and verifies the signed APK, then opens the system installer.
 #[tauri::command]
 #[specta::specta]
 async fn install_update(
@@ -2814,6 +2826,7 @@ async fn install_update(
             .unwrap_or_else(|| "Update through your package manager".to_string());
         return Ok(InstallUpdateResult {
             success: false,
+            status: InstallUpdateStatus::PackageManager,
             message: msg,
         });
     }
@@ -2833,6 +2846,7 @@ async fn install_update(
         else {
             return Ok(InstallUpdateResult {
                 success: false,
+                status: InstallUpdateStatus::UpToDate,
                 message: "No update available to install".to_string(),
             });
         };
@@ -2849,15 +2863,79 @@ async fn install_update(
         #[allow(unreachable_code)]
         Ok(InstallUpdateResult {
             success: true,
+            status: InstallUpdateStatus::Restarting,
             message: "Update installed successfully. Restarting...".to_string(),
         })
     }
 
-    #[cfg(not(desktop))]
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager as _;
+
+        let plugins = &app.config().plugins.0;
+        let endpoint = updater::extract_updater_endpoint(plugins).to_owned();
+        let pubkey = updater::extract_updater_pubkey(plugins)
+            .map_err(|msg| IpcError {
+                kind: ErrorKind::UpdateCheckFailed,
+                message: msg,
+            })?
+            .to_owned();
+        let current_version = app.package_info().version.to_string();
+
+        let Some(selected) =
+            updater::check_android_update(&endpoint, &current_version, std::env::consts::ARCH)
+                .await?
+        else {
+            return Ok(InstallUpdateResult {
+                success: false,
+                status: InstallUpdateStatus::UpToDate,
+                message: "No update available to install".to_owned(),
+            });
+        };
+
+        let cache_dir = app.path().app_cache_dir().map_err(|e| IpcError {
+            kind: ErrorKind::UpdateCheckFailed,
+            message: format!("Cannot resolve app cache directory: {e}"),
+        })?;
+        let updates_dir = cache_dir.join(updater::UPDATES_SUBDIR);
+
+        let apk_path = updater::download_and_verify_android_apk(
+            &selected,
+            &pubkey,
+            &updates_dir,
+            std::env::consts::ARCH,
+        )
+        .await?;
+
+        let status = app
+            .state::<mobile::AndroidBridge<tauri::Wry>>()
+            .install_apk(&apk_path)
+            .await
+            .map_err(|e| IpcError {
+                kind: ErrorKind::UpdateCheckFailed,
+                message: format!("Could not start Android installer: {e}"),
+            })?;
+
+        match status {
+            mobile::AndroidInstallApkStatus::NeedsPermission => Ok(InstallUpdateResult {
+                success: false,
+                status: InstallUpdateStatus::NeedsPermission,
+                message: updater::ANDROID_NEEDS_PERMISSION_MSG.to_owned(),
+            }),
+            mobile::AndroidInstallApkStatus::Started => Ok(InstallUpdateResult {
+                success: true,
+                status: InstallUpdateStatus::InstallerStarted,
+                message: updater::ANDROID_INSTALLER_STARTED_MSG.to_owned(),
+            }),
+        }
+    }
+
+    #[cfg(not(any(desktop, target_os = "android")))]
     {
         let _ = app;
         Ok(InstallUpdateResult {
             success: false,
+            status: InstallUpdateStatus::PackageManager,
             message: "Update through your package manager".to_string(),
         })
     }

@@ -9,6 +9,7 @@ All notable changes to Fleetglass are documented here. The format follows
 ## [0.6.0] - 2026-12-01
 
 ### Added
+- **Android in-app updater (off by default):** downloads signed APKs, verifies the minisign signature before handing off to Android's system installer, and guides you through enabling "Install unknown apps" when needed.
 - **Update checks (off by default):** turn on in Settings to check at most once a day, or use "Check now". Updates are signed and verified before install. Installs from deb, rpm or Homebrew show the package-manager command instead.
 - **Homebrew Cask** for macOS: `brew install --cask TuxoJlumoH/fleetglass/fleetglass`.
 - **LoadBalancer endpoints:** LoadBalancer Services list their external addresses in the drawer.

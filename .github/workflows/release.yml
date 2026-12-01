@@ -280,6 +280,9 @@ jobs:
           EOF
 
       - name: Collect Android artifacts, SBOM, and SHA-256 checksums
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p dist-artifacts
@@ -310,6 +313,15 @@ jobs:
               echo "::warning::$apk is unsigned (no signing secrets)"
             fi
           done
+          # Sign each final APK with the existing updater minisign key (F-04) so the Android
+          # in-app updater can verify downloads before handing them to Android's installer.
+          if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+            for apk in dist-artifacts/fleetglass-android-*.apk; do
+              pnpm -C ui tauri signer sign "$PWD/$apk"
+            done
+          else
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set; skipping Android updater .sig files"
+          fi
           cp "sbom-android.json" "sbom-cargo-android.json" dist-artifacts/
           (
             cd dist-artifacts

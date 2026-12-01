@@ -21,6 +21,7 @@ describe("useUpdaterStore", () => {
       installing: false,
       error: null,
       installMessage: null,
+      installStatus: null,
       availableUpdate: null,
       lastCheckTime: null,
       settingsModalOpen: false,
@@ -115,13 +116,16 @@ describe("useUpdaterStore", () => {
       status: "ok",
       data: {
         success: false,
+        status: "packageManager",
         message: "Update through your package manager",
       },
     });
     const res = await useUpdaterStore.getState().installUpdate();
     expect(res?.success).toBe(false);
+    expect(res?.status).toBe("packageManager");
     expect(res?.message).toBe("Update through your package manager");
     expect(useUpdaterStore.getState().installMessage).toBe("Update through your package manager");
+    expect(useUpdaterStore.getState().installStatus).toBe("packageManager");
     expect(useUpdaterStore.getState().installConfirmModalOpen).toBe(true);
 
     // On successful install, modal is closed
@@ -129,11 +133,58 @@ describe("useUpdaterStore", () => {
       status: "ok",
       data: {
         success: true,
+        status: "restarting",
         message: "Restarting...",
       },
     });
     await useUpdaterStore.getState().installUpdate();
+    expect(useUpdaterStore.getState().installStatus).toBe("restarting");
     expect(useUpdaterStore.getState().installConfirmModalOpen).toBe(false);
+  });
+
+  it("handles Android needsPermission, installerStarted, and signature errors", async () => {
+    useUpdaterStore.setState({ installConfirmModalOpen: true });
+    const permissionMsg =
+      "Allow Fleetglass to install apps in the screen that just opened, then tap Install again.";
+    vi.mocked(commands.installUpdate).mockResolvedValue({
+      status: "ok",
+      data: {
+        success: false,
+        status: "needsPermission",
+        message: permissionMsg,
+      },
+    });
+    const permRes = await useUpdaterStore.getState().installUpdate();
+    expect(permRes?.status).toBe("needsPermission");
+    expect(useUpdaterStore.getState().installStatus).toBe("needsPermission");
+    expect(useUpdaterStore.getState().installMessage).toBe(permissionMsg);
+    expect(useUpdaterStore.getState().installConfirmModalOpen).toBe(true);
+
+    const startedMsg = "Android will ask you to confirm the install.";
+    vi.mocked(commands.installUpdate).mockResolvedValue({
+      status: "ok",
+      data: {
+        success: true,
+        status: "installerStarted",
+        message: startedMsg,
+      },
+    });
+    const startRes = await useUpdaterStore.getState().installUpdate();
+    expect(startRes?.status).toBe("installerStarted");
+    expect(useUpdaterStore.getState().installStatus).toBe("installerStarted");
+    expect(useUpdaterStore.getState().installMessage).toBe(startedMsg);
+    expect(useUpdaterStore.getState().installConfirmModalOpen).toBe(false);
+
+    useUpdaterStore.setState({ installConfirmModalOpen: true });
+    vi.mocked(commands.installUpdate).mockResolvedValue({
+      status: "error",
+      error: { kind: "updateSignatureFailed", message: "signature check failed: invalid signature" },
+    });
+    const sigRes = await useUpdaterStore.getState().installUpdate();
+    expect(sigRes).toBeNull();
+    expect(useUpdaterStore.getState().installStatus).toBeNull();
+    expect(useUpdaterStore.getState().error).toBe("signature check failed: invalid signature");
+    expect(useUpdaterStore.getState().installConfirmModalOpen).toBe(true);
   });
 
   it("keeps install modal open on error", async () => {

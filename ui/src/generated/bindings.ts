@@ -234,9 +234,10 @@ export const commands = {
 	/**  Checks for updates if opted in or triggered manually (`P2-10`, `05-06`). */
 	checkForUpdate: (manual: boolean | null) => typedError<UpdateInfo_Serialize | null, IpcError>(__TAURI_INVOKE("check_for_update", { manual })),
 	/**
-	 *  Downloads and installs a pending update, then restarts the app (`05-06`).
-	 *  Installs that the updater can't replace (deb, rpm, Homebrew, Android)
+	 *  Downloads and installs a pending update (`05-06`, `F-04`).
+	 *  Installs that the updater can't replace (deb, rpm, Homebrew)
 	 *  report "update through your package manager" instead of attempting an install.
+	 *  On Android, downloads and verifies the signed APK, then opens the system installer.
 	 */
 	installUpdate: () => typedError<InstallUpdateResult, IpcError>(__TAURI_INVOKE("install_update")),
 	/**  Queries the local action audit log in reverse chronological order with optional filtering. */
@@ -1031,7 +1032,9 @@ export type ErrorKind =
 /**  The opt-in update check is turned off in settings (the default). */
 "updateCheckDisabled" | 
 /**  The update check is unavailable in this build or the endpoint request failed. */
-"updateCheckFailed";
+"updateCheckFailed" | 
+/**  The downloaded update failed cryptographic signature verification (F-04). */
+"updateSignatureFailed";
 
 /**  Request to spawn an external terminal emulator (`04-10`). */
 export type ExternalTerminalRequest = ExternalTerminalRequest_Serialize | ExternalTerminalRequest_Deserialize;
@@ -1253,11 +1256,26 @@ export type ImportProblem_Serialize =
 
 /**  Result of an `install_update` command. */
 export type InstallUpdateResult = {
-	/**  Whether the installation succeeded and a restart is ready. */
+	/**  Whether the installation (or Android installer hand-off) succeeded. */
 	success: boolean,
+	/**  Structured install outcome for platform-aware UI feedback. */
+	status: InstallUpdateStatus,
 	/**  Informational message or package manager instruction. */
 	message: string,
 };
+
+/**  Structured outcome of an `install_update` command (`F-04`), so the UI does not parse messages. */
+export type InstallUpdateStatus = 
+/**  Desktop update installed and the app is restarting. */
+"restarting" | 
+/**  Android APK verified and handed to the system package installer. */
+"installerStarted" | 
+/**  Android requires enabling "Install unknown apps" for Fleetglass first. */
+"needsPermission" | 
+/**  Installation is managed by an external package manager (deb, rpm, Homebrew, etc.). */
+"packageManager" | 
+/**  No newer update was available when attempting to install. */
+"upToDate";
 
 /**
  *  Error returned by every fallible IPC command.
@@ -2085,7 +2103,7 @@ export type UpdateInfo_Deserialize = {
 	pubDate?: string | null,
 	/**
 	 *  Whether the in-app updater can install this update directly.
-	 *  False for deb, rpm, Homebrew, Android, etc.
+	 *  False for deb, rpm, Homebrew, etc.; true for AppImage, Windows, macOS DMG, and Android APK.
 	 */
 	canInstall: boolean,
 	/**  If not directly installable, instruction on how to update (e.g. "Update through your package manager"). */
@@ -2104,7 +2122,7 @@ export type UpdateInfo_Serialize = {
 	pubDate: string | null,
 	/**
 	 *  Whether the in-app updater can install this update directly.
-	 *  False for deb, rpm, Homebrew, Android, etc.
+	 *  False for deb, rpm, Homebrew, etc.; true for AppImage, Windows, macOS DMG, and Android APK.
 	 */
 	canInstall: boolean,
 	/**  If not directly installable, instruction on how to update (e.g. "Update through your package manager"). */

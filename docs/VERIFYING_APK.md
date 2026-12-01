@@ -29,7 +29,7 @@ Fleetglass follows an open, privacy-preserving distribution roadmap:
 
 ## Verifying Android Artifacts
 
-Before installing an APK on your device, you should verify both its SHA-256 checksum and its cryptographic code signature.
+Before installing an APK on your device, you should verify both its SHA-256 checksum and its cryptographic code signature. When updating from inside the app (opt-in in Settings), Fleetglass verifies the release's minisign signature before opening Android's installer, and Android verifies that the APK certificate matches the installed app.
 
 ### 1. Verify SHA-256 Checksum
 

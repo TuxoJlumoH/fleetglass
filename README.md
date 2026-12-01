@@ -84,7 +84,7 @@ Download pre-built binaries from [Releases](https://github.com/TuxoJlumoH/fleetg
 
 | Platform | Package | Notes |
 |---|---|---|
-| **Android** (10+, API 29+) | `fleetglass-android-arm64-v8a.apk`<br>`fleetglass-android-x86_64.apk` | Standalone client. See [Android Verification Guide](docs/VERIFYING_APK.md). |
+| **Android** (10+, API 29+) | `fleetglass-android-arm64-v8a.apk`<br>`fleetglass-android-x86_64.apk` | Standalone client; the opt-in in-app updater checks the minisign signature and Android checks the APK certificate. See [Android Verification Guide](docs/VERIFYING_APK.md). |
 | **Linux** (x64 / ARM64) | `.AppImage`, `.deb`, `.rpm` (`amd64`/`x86_64` or `arm64`/`aarch64`) | Flatpak and AUR are planned. |
 | **macOS** (Apple Silicon / Intel) | `Fleetglass_<version>_aarch64.dmg` / `Fleetglass_<version>_x64.dmg` | Not notarized yet: run `xattr -dr com.apple.quarantine /Applications/Fleetglass.app`, or **System Settings → Privacy & Security → Open Anyway**. Intel builds start with v0.4.1. Or with Homebrew: `brew install --cask TuxoJlumoH/fleetglass/fleetglass`. |
 | **Windows** (10/11 x64) | `Fleetglass_<version>_x64-setup.exe` or `.msi` | SmartScreen warning on first launch: **More info → Run anyway**. |

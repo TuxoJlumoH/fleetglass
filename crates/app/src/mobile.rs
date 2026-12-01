@@ -65,6 +65,25 @@ struct SharePayload<'a> {
     text: &'a str,
 }
 
+#[derive(Serialize)]
+struct InstallApkPayload<'a> {
+    path: &'a str,
+}
+
+#[derive(Deserialize)]
+struct InstallApkResponse {
+    status: String,
+}
+
+/// Outcome returned by Kotlin's `FleetglassPlugin.installApk`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AndroidInstallApkStatus {
+    /// The system package installer activity was launched.
+    Started,
+    /// Android's "Install unknown apps" permission screen was opened instead.
+    NeedsPermission,
+}
+
 impl<R: Runtime> AndroidBridge<R> {
     /// Opens the system document picker. `Ok(None)` = the user cancelled; otherwise the display
     /// name (if the provider gives one) and the bytes (at most 1 MiB; larger files are an error).
@@ -110,6 +129,28 @@ impl<R: Runtime> AndroidBridge<R> {
             .await
             .map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    /// Hands a verified APK inside `cacheDir/updates/` to Android's package installer.
+    /// Returns [`AndroidInstallApkStatus::NeedsPermission`] if the user must first enable
+    /// "Install unknown apps" for Fleetglass (in which case Kotlin opens that settings screen).
+    pub async fn install_apk(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<AndroidInstallApkStatus, String> {
+        let path_str = path
+            .to_str()
+            .ok_or_else(|| "APK path is not valid UTF-8".to_owned())?;
+        let resp: InstallApkResponse = self
+            .0
+            .run_mobile_plugin_async("installApk", InstallApkPayload { path: path_str })
+            .await
+            .map_err(|e| e.to_string())?;
+        match resp.status.as_str() {
+            "started" => Ok(AndroidInstallApkStatus::Started),
+            "needs_permission" => Ok(AndroidInstallApkStatus::NeedsPermission),
+            other => Err(format!("unexpected Android installer status: {other}")),
+        }
     }
 
     /// A [`SecretVault`] backed by the same Kotlin plugin.

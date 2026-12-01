@@ -1,5 +1,10 @@
 import { create } from "zustand";
-import { commands, type InstallUpdateResult, type UpdateInfo_Serialize } from "../generated/bindings";
+import {
+  commands,
+  type InstallUpdateResult,
+  type InstallUpdateStatus,
+  type UpdateInfo_Serialize,
+} from "../generated/bindings";
 
 const LAST_CHECK_KEY = "fleetglass.updater.lastCheckTime";
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
@@ -29,6 +34,7 @@ export interface UpdaterState {
   installing: boolean;
   error: string | null;
   installMessage: string | null;
+  installStatus: InstallUpdateStatus | null;
   availableUpdate: UpdateInfo_Serialize | null;
   lastCheckTime: number | null;
   settingsModalOpen: boolean;
@@ -54,6 +60,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   installing: false,
   error: null,
   installMessage: null,
+  installStatus: null,
   availableUpdate: null,
   lastCheckTime: loadLastCheckTime(),
   settingsModalOpen: false,
@@ -105,6 +112,8 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
           checking: false,
           availableUpdate: res.data,
           lastCheckTime: now,
+          installMessage: null,
+          installStatus: null,
         });
         return res.data;
       } else {
@@ -122,7 +131,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   },
 
   installUpdate: async () => {
-    set({ installing: true, error: null, installMessage: null });
+    set({ installing: true, error: null, installMessage: null, installStatus: null });
     try {
       const res = await commands.installUpdate();
       if (res.status === "ok") {
@@ -130,12 +139,14 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
           set({
             installing: false,
             installMessage: res.data.message,
+            installStatus: res.data.status,
             installConfirmModalOpen: false,
           });
         } else {
           set({
             installing: false,
             installMessage: res.data.message,
+            installStatus: res.data.status,
             installConfirmModalOpen: true,
           });
         }
@@ -144,6 +155,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
         set({
           installing: false,
           error: res.error.message,
+          installStatus: null,
           installConfirmModalOpen: true,
         });
         return null;
@@ -153,6 +165,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
       set({
         installing: false,
         error: msg,
+        installStatus: null,
         installConfirmModalOpen: true,
       });
       return null;
@@ -172,7 +185,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
     set({ releaseNotesModalOpen: false });
   },
   openInstallConfirmModal: () => {
-    set({ installConfirmModalOpen: true, error: null, installMessage: null });
+    set({ installConfirmModalOpen: true, error: null, installMessage: null, installStatus: null });
   },
   closeInstallConfirmModal: () => {
     set({ installConfirmModalOpen: false });

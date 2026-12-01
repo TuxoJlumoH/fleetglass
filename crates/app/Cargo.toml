@@ -43,9 +43,21 @@ specta-typescript = { version = "=0.0.13" }
 tauri-specta = { version = "=2.0.0-rc.26", features = ["derive", "typescript"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-# Bytes over the Kotlin plugin bridge (JSON) for Keystore seal/open and the document picker
-# (03-02b). MIT OR Apache-2.0; already in Cargo.lock via tauri/kube, so no new code is pulled in.
+# Bytes over the Kotlin plugin bridge (JSON) for Keystore seal/open, the document picker
+# (03-02b) and minisign key/signature decoding (F-04). MIT OR Apache-2.0; already in Cargo.lock.
 base64 = "0.23"
+# Minisign signature verification for Android in-app APK updates (F-04). MIT; already in Cargo.lock.
+minisign-verify = "0.3.0"
+# HTTPS manifest fetch and APK download for Android in-app updater (F-04). MIT OR Apache-2.0;
+# already in Cargo.lock via tauri/tauri-plugin-updater; rustls only, no default features.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json"] }
+# Explicit rustls ClientConfig with ring provider + webpki roots so Android does not depend on
+# rustls-platform-verifier JNI init (ADR 0004, F-04). Apache-2.0 OR ISC OR MIT; already in Cargo.lock.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# Semver comparison between running app version and latest.json (F-04). MIT OR Apache-2.0; already in Cargo.lock.
+semver = "1"
+# Mozilla root certificates for rustls on Android (F-04). CDLA-Permissive-2.0; already in Cargo.lock.
+webpki-root-certs = "1"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 # Signed in-app auto-updater (05-06). Desktop only; Apache-2.0 OR MIT.
@@ -54,10 +66,12 @@ tauri-plugin-updater = "2"
 time = { version = "0.3", features = ["formatting"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dev-dependencies]
-# Minisign signature verification test (05-06). MIT.
+# Minisign signature verification tests on the host (05-06, F-04). MIT.
 minisign-verify = "0.3.0"
-# Base64 decode for test minisign signatures and keys (05-06). MIT OR Apache-2.0; already in Cargo.lock via tauri/kube.
+# Base64 decode for test minisign signatures and keys (05-06, F-04). MIT OR Apache-2.0; already in Cargo.lock via tauri/kube.
 base64 = "0.23"
+# Semver comparison unit tests on the host (F-04). MIT OR Apache-2.0; already in Cargo.lock.
+semver = "1"
 
 [lints]
 workspace = true
