@@ -1,14 +1,17 @@
 import { ArrowUpCircle, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useBackLayer } from "../lib/backLayers";
+import { useIsAndroid } from "../stores/appInfo";
 import { useUpdaterStore } from "../stores/updater";
 
 export function InstallConfirmModal() {
+  const isAndroid = useIsAndroid();
   const open = useUpdaterStore((s) => s.installConfirmModalOpen);
   const close = useUpdaterStore((s) => s.closeInstallConfirmModal);
   const installUpdate = useUpdaterStore((s) => s.installUpdate);
   const installing = useUpdaterStore((s) => s.installing);
   const installMessage = useUpdaterStore((s) => s.installMessage);
+  const installStatus = useUpdaterStore((s) => s.installStatus);
   const error = useUpdaterStore((s) => s.error);
   const availableUpdate = useUpdaterStore((s) => s.availableUpdate);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -71,18 +74,25 @@ export function InstallConfirmModal() {
           <p className="action-confirm-dialog__prompt">
             Are you sure you want to download and install <strong>Fleetglass v{availableUpdate.version}</strong>?
           </p>
-          <p className="action-confirm-dialog__note" style={{ marginTop: 8 }}>
-            The application will restart once the update is installed. Any active port-forwards, exec sessions, and log streams will be closed.
+          <p className="action-confirm-dialog__note" data-testid="install-confirm-note" style={{ marginTop: 8 }}>
+            {isAndroid
+              ? "Android will ask you to confirm the install."
+              : "The application will restart once the update is installed. Any active port-forwards, exec sessions, and log streams will be closed."}
           </p>
 
           {error && (
-            <div className="action-confirm-dialog__alert" style={{ marginTop: 12 }}>
+            <div className="action-confirm-dialog__alert" data-testid="install-error-alert" role="alert" style={{ marginTop: 12 }}>
               {error}
             </div>
           )}
 
           {installMessage && (
-            <div className="action-confirm-dialog__note" style={{ marginTop: 12, color: "var(--accent)" }}>
+            <div
+              className="action-confirm-dialog__note"
+              data-testid="install-status-message"
+              role="status"
+              style={{ marginTop: 12, color: "var(--accent)" }}
+            >
               {installMessage}
             </div>
           )}
@@ -109,12 +119,12 @@ export function InstallConfirmModal() {
             {installing ? (
               <>
                 <RefreshCw size={14} className="spin" style={{ marginRight: 6 }} aria-hidden="true" />
-                Installing...
+                {isAndroid ? "Downloading…" : "Installing..."}
               </>
             ) : (
               <>
                 <ArrowUpCircle size={14} style={{ marginRight: 6 }} aria-hidden="true" />
-                Install &amp; restart
+                {isAndroid ? (installStatus === "needsPermission" ? "Install" : "Download & install") : "Install & restart"}
               </>
             )}
           </button>

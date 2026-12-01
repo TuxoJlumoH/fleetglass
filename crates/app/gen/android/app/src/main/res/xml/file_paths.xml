@@ -4,4 +4,6 @@
   <cache-path name="my_cache_images" path="." />
   <!-- share_text (03-04a): files offered to other apps via the share sheet. -->
   <cache-path name="shared" path="shared/" />
+  <!-- in-app updater (F-04): verified APKs handed to Android's package installer. -->
+  <cache-path name="updates" path="updates/" />
 </paths>

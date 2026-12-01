@@ -83,12 +83,16 @@ function readSig(dir, archiveFile) {
 // Linux: *.AppImage + *.AppImage.sig
 // macOS: *.app.tar.gz + *.app.tar.gz.sig
 // Windows: *-setup.exe + *-setup.exe.sig (or .nsis.zip/.zip)
+// Android (F-04): fleetglass-android-arm64-v8a.apk / fleetglass-android-x86_64.apk + .sig
+// Desktop Tauri clients ignore unknown platform keys.
 const platformDefs = [
   { target: "linux-x86_64", regex: /(amd64|x86_64).*\.AppImage$/i },
   { target: "linux-aarch64", regex: /(arm64|aarch64).*\.AppImage$/i },
   { target: "darwin-x86_64", regex: /(x64|x86_64).*app\.tar\.gz$/i },
   { target: "darwin-aarch64", regex: /(arm64|aarch64).*app\.tar\.gz$/i },
   { target: "windows-x86_64", regex: /(x64|x86_64).*(-setup\.exe|\.nsis\.zip|\.zip)$/i },
+  { target: "android-aarch64", regex: /android.*(arm64|aarch64).*\.apk$/i },
+  { target: "android-x86_64", regex: /android.*x86_64.*\.apk$/i },
 ];
 
 const missing = [];
@@ -117,9 +121,10 @@ if (missing.length > 0) {
     }
     for (const { target } of platformDefs) {
       if (!manifest.platforms[target]) {
+        const ext = target.startsWith("android-") ? "apk" : "tar.gz";
         manifest.platforms[target] = {
           signature: "untrusted comment: dry-run signature\nPLACEHOLDER_SIGNATURE\ntrusted comment: dry-run\nPLACEHOLDER",
-          url: `https://github.com/${repo}/releases/download/${tag}/fleetglass-${target}-mock.tar.gz`,
+          url: `https://github.com/${repo}/releases/download/${tag}/fleetglass-${target}-mock.${ext}`,
         };
       }
     }

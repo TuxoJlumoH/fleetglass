@@ -12,13 +12,14 @@ describe("Update UI Components", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetBackLayers();
-    useAppInfoStore.setState({ version: "0.5.0" });
+    useAppInfoStore.setState({ version: "0.5.0", platform: "linux" });
     useUpdaterStore.setState({
       updateCheckEnabled: false,
       checking: false,
       installing: false,
       error: null,
       installMessage: null,
+      installStatus: null,
       availableUpdate: null,
       lastCheckTime: null,
       settingsModalOpen: false,
@@ -90,6 +91,54 @@ describe("Update UI Components", () => {
         "Update through your package manager (brew upgrade --cask fleetglass)",
       );
       expect(screen.queryByTestId("install-update-btn")).not.toBeInTheDocument();
+    });
+
+    it("renders Android Download & install, Downloading, started, permission, and error states", () => {
+      useAppInfoStore.setState({ version: "0.5.0", platform: "android" });
+      useUpdaterStore.setState({
+        availableUpdate: {
+          currentVersion: "0.5.0",
+          version: "0.6.0",
+          notes: "Android updater",
+          pubDate: "2026-12-01T12:00:00Z",
+          canInstall: true,
+          packageManagerInstruction: null,
+        },
+      });
+      const { rerender } = render(<UpdateSettingsSection mobile />);
+      expect(screen.getByTestId("install-update-btn")).toHaveTextContent("Download & install");
+
+      useUpdaterStore.setState({ installing: true });
+      rerender(<UpdateSettingsSection mobile />);
+      expect(screen.getByTestId("install-update-btn")).toHaveTextContent("Downloading…");
+      expect(screen.getByTestId("install-update-btn")).toBeDisabled();
+
+      useUpdaterStore.setState({
+        installing: false,
+        installStatus: "installerStarted",
+        installMessage: "Android will ask you to confirm the install.",
+      });
+      rerender(<UpdateSettingsSection mobile />);
+      expect(screen.getByTestId("update-install-notice")).toHaveTextContent(
+        "Android will ask you to confirm the install.",
+      );
+
+      useUpdaterStore.setState({
+        installStatus: "needsPermission",
+        installMessage:
+          "Allow Fleetglass to install apps in the screen that just opened, then tap Install again.",
+      });
+      rerender(<UpdateSettingsSection mobile />);
+      expect(screen.getByTestId("update-install-notice")).toHaveTextContent(
+        "Allow Fleetglass to install apps in the screen that just opened, then tap Install again.",
+      );
+      expect(screen.getByTestId("install-update-btn")).toHaveTextContent("Install");
+
+      useUpdaterStore.setState({ error: "signature check failed: invalid signature" });
+      rerender(<UpdateSettingsSection mobile />);
+      expect(screen.getByTestId("update-error-alert")).toHaveTextContent(
+        "signature check failed: invalid signature",
+      );
     });
   });
 
@@ -169,6 +218,23 @@ describe("Update UI Components", () => {
       expect(closed).toBe(true);
       expect(closeMock).toHaveBeenCalled();
     });
+
+    it("uses Download & install label on Android", () => {
+      useAppInfoStore.setState({ version: "0.5.0", platform: "android" });
+      useUpdaterStore.setState({
+        releaseNotesModalOpen: true,
+        availableUpdate: {
+          currentVersion: "0.5.0",
+          version: "0.6.0",
+          notes: "Android notes",
+          pubDate: "2026-12-01",
+          canInstall: true,
+          packageManagerInstruction: null,
+        },
+      });
+      render(<ReleaseNotesModal />);
+      expect(screen.getByTestId("notes-install-btn")).toHaveTextContent("Download & install");
+    });
   });
 
   describe("InstallConfirmModal", () => {
@@ -217,6 +283,53 @@ describe("Update UI Components", () => {
       const closed = closeTopBackLayer();
       expect(closed).toBe(false);
       expect(closeMock).not.toHaveBeenCalled();
+    });
+
+    it("shows Android copy, Downloading state, permission guidance, and inline errors", () => {
+      useAppInfoStore.setState({ version: "0.5.0", platform: "android" });
+      useUpdaterStore.setState({
+        installConfirmModalOpen: true,
+        availableUpdate: {
+          currentVersion: "0.5.0",
+          version: "0.6.0",
+          notes: "Android update",
+          pubDate: "2026-12-01T12:00:00Z",
+          canInstall: true,
+          packageManagerInstruction: null,
+        },
+      });
+      const { rerender } = render(<InstallConfirmModal />);
+      expect(screen.getByTestId("install-confirm-note")).toHaveTextContent(
+        "Android will ask you to confirm the install.",
+      );
+      expect(screen.getByTestId("confirm-install-btn")).toHaveTextContent("Download & install");
+
+      useUpdaterStore.setState({ installing: true });
+      rerender(<InstallConfirmModal />);
+      expect(screen.getByTestId("confirm-install-btn")).toHaveTextContent("Downloading…");
+      expect(screen.getByTestId("confirm-install-btn")).toBeDisabled();
+
+      useUpdaterStore.setState({
+        installing: false,
+        installStatus: "needsPermission",
+        installMessage:
+          "Allow Fleetglass to install apps in the screen that just opened, then tap Install again.",
+      });
+      rerender(<InstallConfirmModal />);
+      expect(screen.getByTestId("install-status-message")).toHaveTextContent(
+        "Allow Fleetglass to install apps in the screen that just opened, then tap Install again.",
+      );
+      expect(screen.getByTestId("confirm-install-btn")).toHaveTextContent("Install");
+
+      useUpdaterStore.setState({
+        installStatus: null,
+        installMessage: null,
+        error: "signature check failed: invalid signature",
+      });
+      rerender(<InstallConfirmModal />);
+      expect(screen.getByTestId("install-error-alert")).toHaveTextContent(
+        "signature check failed: invalid signature",
+      );
     });
   });
 

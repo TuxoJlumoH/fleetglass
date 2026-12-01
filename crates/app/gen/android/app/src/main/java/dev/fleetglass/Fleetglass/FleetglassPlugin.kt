@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -36,6 +37,11 @@ class ShareArgs {
   var title: String? = null
   var fileName: String? = null
   var text: String? = null
+}
+
+@InvokeArg
+class InstallApkArgs {
+  var path: String? = null
 }
 
 /**
@@ -188,6 +194,75 @@ class FleetglassPlugin(private val activity: Activity) : Plugin(activity) {
     return cleaned.ifBlank { "fleetglass.txt" }
   }
 
+  /**
+   * Hands a verified APK inside `cacheDir/updates/` to Android's package installer (F-04).
+   * If the user has not granted "Install unknown apps" yet, opens the system permission screen
+   * and resolves `{"status": "needs_permission"}`; otherwise launches `ACTION_VIEW` with the
+   * FileProvider content URI and resolves `{"status": "started"}`.
+   */
+  @Command
+  fun installApk(invoke: Invoke) {
+    val rawPath = try {
+      invoke.parseArgs(InstallApkArgs::class.java).path
+    } catch (e: Exception) {
+      invoke.reject("invalid installApk arguments")
+      return
+    }
+    if (rawPath.isNullOrBlank()) {
+      invoke.reject("missing argument: path")
+      return
+    }
+    worker.execute {
+      try {
+        val updatesDir = File(activity.cacheDir, UPDATES_DIR).canonicalFile
+        val apkFile = File(rawPath).canonicalFile
+        val updatesPrefix = updatesDir.path.trimEnd(File.separatorChar) + File.separatorChar
+        if (!apkFile.path.startsWith(updatesPrefix)) {
+          invoke.reject("APK path must be inside the app updates cache directory")
+          return@execute
+        }
+        if (!apkFile.isFile) {
+          invoke.reject("APK file not found")
+          return@execute
+        }
+        if (!activity.packageManager.canRequestPackageInstalls()) {
+          val settingsIntent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${activity.packageName}")
+          ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+          activity.runOnUiThread {
+            try {
+              activity.startActivity(settingsIntent)
+              invoke.resolve(JSObject().put("status", "needs_permission"))
+            } catch (e: Exception) {
+              invoke.reject("could not open install permission settings: ${e.javaClass.simpleName}")
+            }
+          }
+          return@execute
+        }
+        val uri = FileProvider.getUriForFile(
+          activity, "${activity.packageName}.fileprovider", apkFile
+        )
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(uri, APK_MIME_TYPE)
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        activity.runOnUiThread {
+          try {
+            activity.startActivity(installIntent)
+            invoke.resolve(JSObject().put("status", "started"))
+          } catch (e: Exception) {
+            invoke.reject("could not launch the package installer: ${e.javaClass.simpleName}")
+          }
+        }
+      } catch (e: Exception) {
+        invoke.reject("could not install APK: ${e.javaClass.simpleName}")
+      }
+    }
+  }
+
   @Command
   fun pickFile(invoke: Invoke) {
     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -309,6 +384,8 @@ class FleetglassPlugin(private val activity: Activity) : Plugin(activity) {
     private const val MAX_FILE_BYTES = 1048576L
     private const val TOO_LARGE = "the selected file is larger than 1 MiB"
     private const val SHARE_DIR = "shared"
+    private const val UPDATES_DIR = "updates"
+    private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
     private const val MAX_SHARE_BYTES = 8 * 1024 * 1024
     private const val MAX_SHARE_NAME_CHARS = 100
     private const val SHARE_MAX_AGE_MS = 60L * 60L * 1000L

@@ -37,6 +37,8 @@ pub enum ErrorKind {
     UpdateCheckDisabled,
     /// The update check is unavailable in this build or the endpoint request failed.
     UpdateCheckFailed,
+    /// The downloaded update failed cryptographic signature verification (F-04).
+    UpdateSignatureFailed,
 }
 
 /// Error returned by every fallible IPC command.

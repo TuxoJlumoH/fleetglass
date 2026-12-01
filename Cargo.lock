@@ -1134,6 +1134,9 @@ dependencies = [
  "fleetglass-core",
  "mimalloc",
  "minisign-verify",
+ "reqwest",
+ "rustls",
+ "semver",
  "serde",
  "serde_json",
  "specta",
@@ -1144,6 +1147,7 @@ dependencies = [
  "tauri-specta",
  "time",
  "tokio",
+ "webpki-root-certs",
 ]
 
 [[package]]

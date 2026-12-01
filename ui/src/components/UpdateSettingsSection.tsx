@@ -1,14 +1,18 @@
 import { ArrowUpCircle, Check, RefreshCw, Sparkles } from "lucide-react";
 import { useEffect } from "react";
-import { useAppInfoStore } from "../stores/appInfo";
+import { useAppInfoStore, useIsAndroid } from "../stores/appInfo";
 import { useUpdaterStore } from "../stores/updater";
 
 export function UpdateSettingsSection({ mobile = false }: { mobile?: boolean } = {}) {
   const version = useAppInfoStore((s) => s.version);
+  const isAndroid = useIsAndroid();
   const updateCheckEnabled = useUpdaterStore((s) => s.updateCheckEnabled);
   const setUpdateCheckEnabled = useUpdaterStore((s) => s.setUpdateCheckEnabled);
   const checkForUpdates = useUpdaterStore((s) => s.checkForUpdates);
   const checking = useUpdaterStore((s) => s.checking);
+  const installing = useUpdaterStore((s) => s.installing);
+  const installMessage = useUpdaterStore((s) => s.installMessage);
+  const installStatus = useUpdaterStore((s) => s.installStatus);
   const availableUpdate = useUpdaterStore((s) => s.availableUpdate);
   const error = useUpdaterStore((s) => s.error);
   const lastCheckTime = useUpdaterStore((s) => s.lastCheckTime);
@@ -18,6 +22,16 @@ export function UpdateSettingsSection({ mobile = false }: { mobile?: boolean } =
   useEffect(() => {
     void useUpdaterStore.getState().loadSettings();
   }, []);
+
+  const buttonHeight = mobile ? 40 : 30;
+  const checkButtonHeight = mobile ? 40 : 32;
+  const androidNotice =
+    installStatus === "needsPermission"
+      ? (installMessage ??
+        "Allow Fleetglass to install apps in the screen that just opened, then tap Install again.")
+      : installStatus === "installerStarted"
+        ? (installMessage ?? "Android will ask you to confirm the install.")
+        : null;
 
   return (
     <div
@@ -100,7 +114,7 @@ export function UpdateSettingsSection({ mobile = false }: { mobile?: boolean } =
           onClick={() => {
             void checkForUpdates(true);
           }}
-          style={{ height: 32, padding: "0 12px", display: "inline-flex", alignItems: "center", gap: 6 }}
+          style={{ height: checkButtonHeight, padding: "0 12px", display: "inline-flex", alignItems: "center", gap: 6 }}
         >
           {checking ? (
             <>
@@ -148,7 +162,7 @@ export function UpdateSettingsSection({ mobile = false }: { mobile?: boolean } =
               className="btn"
               data-testid="view-release-notes-btn"
               onClick={openReleaseNotes}
-              style={{ height: 30, padding: "0 10px", fontSize: "12px" }}
+              style={{ height: buttonHeight, padding: "0 12px", fontSize: "12px" }}
             >
               Release notes
             </button>
@@ -158,18 +172,35 @@ export function UpdateSettingsSection({ mobile = false }: { mobile?: boolean } =
                 type="button"
                 className="btn btn--primary"
                 data-testid="install-update-btn"
+                disabled={installing}
                 onClick={openInstallConfirm}
                 style={{
-                  height: 30,
-                  padding: "0 10px",
+                  height: buttonHeight,
+                  padding: "0 12px",
                   fontSize: "12px",
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 5,
                 }}
               >
-                <ArrowUpCircle size={13} aria-hidden="true" />
-                Install &amp; restart
+                {isAndroid ? (
+                  installing ? (
+                    <>
+                      <RefreshCw size={13} className="spin" aria-hidden="true" />
+                      Downloading…
+                    </>
+                  ) : (
+                    <>
+                      <ArrowUpCircle size={13} aria-hidden="true" />
+                      {installStatus === "needsPermission" ? "Install" : "Download & install"}
+                    </>
+                  )
+                ) : (
+                  <>
+                    <ArrowUpCircle size={13} aria-hidden="true" />
+                    Install &amp; restart
+                  </>
+                )}
               </button>
             ) : (
               <span
@@ -181,6 +212,17 @@ export function UpdateSettingsSection({ mobile = false }: { mobile?: boolean } =
               </span>
             )}
           </div>
+
+          {isAndroid && androidNotice && (
+            <p
+              className="action-confirm-dialog__note"
+              data-testid="update-install-notice"
+              role="status"
+              style={{ margin: "10px 0 0 0", fontSize: "12px", color: "var(--fg-muted)" }}
+            >
+              {androidNotice}
+            </p>
+          )}
         </div>
       ) : (
         !checking &&

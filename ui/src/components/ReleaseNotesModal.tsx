@@ -1,9 +1,11 @@
 import { ArrowUpCircle, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useBackLayer } from "../lib/backLayers";
+import { useIsAndroid } from "../stores/appInfo";
 import { useUpdaterStore } from "../stores/updater";
 
 export function ReleaseNotesModal() {
+  const isAndroid = useIsAndroid();
   const open = useUpdaterStore((s) => s.releaseNotesModalOpen);
   const close = useUpdaterStore((s) => s.closeReleaseNotesModal);
   const openConfirm = useUpdaterStore((s) => s.openInstallConfirmModal);
@@ -109,7 +111,7 @@ export function ReleaseNotesModal() {
                 }}
               >
                 <ArrowUpCircle size={14} style={{ marginRight: 6 }} aria-hidden="true" />
-                Install &amp; restart...
+                {isAndroid ? "Download & install" : "Install & restart..."}
               </button>
             </>
           ) : (

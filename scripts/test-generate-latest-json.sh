@@ -32,13 +32,15 @@ const requiredPlatforms = [
   "darwin-x86_64",
   "darwin-aarch64",
   "windows-x86_64",
+  "android-aarch64",
+  "android-x86_64",
 ];
 for (const p of requiredPlatforms) {
   if (!manifest.platforms[p]) throw new Error(`Missing platform in dry-run: ${p}`);
   if (!manifest.platforms[p].url) throw new Error(`Missing url for ${p}`);
   if (!manifest.platforms[p].signature) throw new Error(`Missing signature for ${p}`);
 }
-console.log("OK: Dry-run manifest has all 5 required platforms and valid format");
+console.log("OK: Dry-run manifest has all 7 required platforms and valid format");
 EOF
 
 # Test 2: Generation with mock archives and signatures matching Tauri v2 artifacts
@@ -81,6 +83,32 @@ RWQ79DQncybbodeybGf+TTF4pFRsVkpv0IzeWR5QSpmOdJHI04P3N54+QWIN_X64
 trusted comment: timestamp:1733000000
 0.5.0" > "${MOCK_DIR}/Fleetglass_0.5.0_x64-setup.exe.sig"
 
+# Test 2a: Desktop-only artifacts without Android APKs must fail when not --dry-run
+echo "Test 2a: Missing Android artifacts without --dry-run must fail"
+set +e
+"${SCRIPT_DIR}/generate-latest-json.sh" v0.5.0 "$MOCK_DIR" "${TMP_DIR}/missing-android-latest.json" 2>/dev/null
+MISSING_ANDROID_EXIT=$?
+set -e
+if [[ $MISSING_ANDROID_EXIT -eq 0 ]]; then
+  echo "FAIL: Expected generate-latest-json.sh to fail when Android APKs are missing" >&2
+  exit 1
+fi
+echo "OK: generate-latest-json.sh rejected release missing Android entries"
+
+# Android arm64-v8a (.apk)
+echo "android.arm64.apk content" > "${MOCK_DIR}/fleetglass-android-arm64-v8a.apk"
+echo "untrusted comment: signature from minisign secret key
+RWQ79DQncybbodeybGf+TTF4pFRsVkpv0IzeWR5QSpmOdJHI04P3N54+QANDROID_ARM64
+trusted comment: timestamp:1733000000
+0.5.0" > "${MOCK_DIR}/fleetglass-android-arm64-v8a.apk.sig"
+
+# Android x86_64 (.apk)
+echo "android.x86_64.apk content" > "${MOCK_DIR}/fleetglass-android-x86_64.apk"
+echo "untrusted comment: signature from minisign secret key
+RWQ79DQncybbodeybGf+TTF4pFRsVkpv0IzeWR5QSpmOdJHI04P3N54+QANDROID_X64
+trusted comment: timestamp:1733000000
+0.5.0" > "${MOCK_DIR}/fleetglass-android-x86_64.apk.sig"
+
 "${SCRIPT_DIR}/generate-latest-json.sh" v0.5.0 "$MOCK_DIR" "${TMP_DIR}/release-latest.json"
 
 node - "${TMP_DIR}/release-latest.json" <<'EOF'
@@ -88,7 +116,7 @@ const fs = require("node:fs");
 const manifest = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 if (manifest.version !== "0.5.0") throw new Error(`Unexpected version: ${manifest.version}`);
 const platforms = Object.keys(manifest.platforms);
-if (platforms.length !== 5) throw new Error(`Expected 5 platforms, got ${platforms.length}`);
+if (platforms.length !== 7) throw new Error(`Expected 7 platforms, got ${platforms.length}`);
 
 if (!manifest.platforms["linux-x86_64"].signature.includes("LINUX_X64")) {
   throw new Error("Invalid signature content for linux-x86_64");
@@ -101,6 +129,18 @@ if (!manifest.platforms["windows-x86_64"].url.includes("Fleetglass_0.5.0_x64-set
 }
 if (!manifest.platforms["darwin-aarch64"].url.includes("Fleetglass_0.5.0_aarch64.app.tar.gz")) {
   throw new Error("Invalid url for darwin-aarch64");
+}
+if (!manifest.platforms["android-aarch64"].signature.includes("ANDROID_ARM64")) {
+  throw new Error("Invalid signature content for android-aarch64");
+}
+if (!manifest.platforms["android-aarch64"].url.endsWith("/fleetglass-android-arm64-v8a.apk")) {
+  throw new Error(`Invalid url for android-aarch64: ${manifest.platforms["android-aarch64"].url}`);
+}
+if (!manifest.platforms["android-x86_64"].signature.includes("ANDROID_X64")) {
+  throw new Error("Invalid signature content for android-x86_64");
+}
+if (!manifest.platforms["android-x86_64"].url.endsWith("/fleetglass-android-x86_64.apk")) {
+  throw new Error(`Invalid url for android-x86_64: ${manifest.platforms["android-x86_64"].url}`);
 }
 console.log("OK: Release manifest successfully extracted real signature contents and generated platform URLs");
 EOF

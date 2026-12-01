@@ -32,7 +32,7 @@ pub use logs_v2::*;
 pub use overview::*;
 pub use prometheus::*;
 pub use schema::{ResourceSchemaResult, SchemaUnavailableReason};
-pub use update::{InstallUpdateResult, UpdateInfo};
+pub use update::{InstallUpdateResult, InstallUpdateStatus, UpdateInfo};
 
 /// Build information shown in the UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
