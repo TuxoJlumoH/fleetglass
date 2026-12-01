@@ -6,15 +6,13 @@ All notable changes to Fleetglass are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
 ### Added
 - **Update checks (off by default):** turn on in Settings to check at most once a day, or use "Check now". Updates are signed and verified before install. Installs from deb, rpm or Homebrew show the package-manager command instead.
-- **Homebrew Cask** for macOS (`brew install --cask fleetglass` from the Fleetglass tap).
+- **Homebrew Cask** for macOS: `brew install --cask TuxoJlumoH/fleetglass/fleetglass`.
 - **LoadBalancer endpoints:** LoadBalancer Services list their external addresses in the drawer.
 - **HTTPRoute links** use the parent Gateway listener's scheme and port (`https://` behind an HTTPS listener).
-- The split-view divider position is remembered.
-
-### Fixed
-- **Blank window on start** when the in-app terminal library loaded with a frozen JavaScript prototype (fixed in the 0.5.0 release build).
 
 ## [0.5.0] - 2026-11-25
 
@@ -102,7 +100,8 @@ First public preview. Tested live on Linux, macOS 13 (Intel) and Windows 11 (x64
 - Optional MCP server (`fleetglass mcp`, stdio, strictly read-only) for external AI tools; nothing runs unless you start it.
 - Performance harness (`crates/bench`) with budgets checked in CI.
 
-[Unreleased]: https://github.com/TuxoJlumoH/fleetglass/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/TuxoJlumoH/fleetglass/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/TuxoJlumoH/fleetglass/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/TuxoJlumoH/fleetglass/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/TuxoJlumoH/fleetglass/compare/v0.2.0...v0.4.0
 [0.2.0]: https://github.com/TuxoJlumoH/fleetglass/compare/v0.1.0...v0.2.0
