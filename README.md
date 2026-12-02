@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="Licence: Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-blue"></a>
-  <a href="https://github.com/TuxoJlumoH/fleetglass/releases"><img alt="Version: 0.6.0" src="https://img.shields.io/badge/release-v0.6.0-green"></a>
+  <a href="https://github.com/TuxoJlumoH/fleetglass/releases"><img alt="Version: 0.6.1" src="https://img.shields.io/badge/release-v0.6.1-green"></a>
   <img alt="Platforms: Linux | macOS | Windows | Android" src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Android-lightgrey">
   <img alt="Built with Tauri 2 + Rust" src="https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-dea584">
 </p>
