@@ -6,6 +6,11 @@ All notable changes to Fleetglass are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-03
+
+### Fixed
+- **Android app icon:** the launcher now shows the Fleetglass icon instead of a placeholder.
+
 ## [0.6.1] - 2026-12-02
 
 ### Added
@@ -108,7 +113,8 @@ First public preview. Tested live on Linux, macOS 13 (Intel) and Windows 11 (x64
 - Optional MCP server (`fleetglass mcp`, stdio, strictly read-only) for external AI tools; nothing runs unless you start it.
 - Performance harness (`crates/bench`) with budgets checked in CI.
 
-[Unreleased]: https://github.com/TuxoJlumoH/fleetglass/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/TuxoJlumoH/fleetglass/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/TuxoJlumoH/fleetglass/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/TuxoJlumoH/fleetglass/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/TuxoJlumoH/fleetglass/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/TuxoJlumoH/fleetglass/compare/v0.4.0...v0.5.0
