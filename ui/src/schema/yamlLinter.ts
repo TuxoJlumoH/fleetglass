@@ -1,7 +1,8 @@
-import { syntaxTree } from "@codemirror/language";
-import { linter, type Diagnostic } from "@codemirror/lint";
+import { ensureSyntaxTree, syntaxTree, syntaxTreeAvailable } from "@codemirror/language";
+import { forEachDiagnostic, forceLinting, linter, type Diagnostic } from "@codemirror/lint";
 import type { EditorState } from "@codemirror/state";
-import type { SyntaxNode } from "@lezer/common";
+import type { EditorView, ViewUpdate } from "@codemirror/view";
+import type { SyntaxNode, Tree } from "@lezer/common";
 import type { K8sJsonSchema, SchemaLookup } from "./types";
 import {
   documentInfo,
@@ -17,6 +18,9 @@ import {
 /** Fields never linted: server-written state, not something a user edits. */
 const SKIPPED_ROOT_FIELDS = new Set(["status"]);
 const SKIPPED_METADATA_FIELDS = new Set(["managedFields"]);
+
+/** Main-thread time a lint pass may spend finishing the parse; the background parser does the rest. */
+const PARSE_BUDGET_MS = 20;
 
 type ValueKind = "mapping" | "sequence" | "string" | "integer" | "number" | "boolean" | "null" | "unknown";
 
@@ -106,11 +110,18 @@ function matchesBranch(node: SyntaxNode | null, branch: K8sJsonSchema, docText: 
 /**
  * Validates every document of the editor against its kind's schema. A document whose
  * schema is not available produces no diagnostics.
+ *
+ * Returns `null` while `tree` does not cover the whole document: a partial tree would
+ * report every field past the parse frontier as missing.
  */
-export function validateYamlDocument(state: EditorState, lookup: SchemaLookup): Diagnostic[] {
+export function validateYamlDocument(
+  state: EditorState,
+  lookup: SchemaLookup,
+  tree: Tree | null = ensureSyntaxTree(state, state.doc.length, PARSE_BUDGET_MS),
+): Diagnostic[] | null {
   const docText = state.doc.toString();
   if (!docText.trim()) return [];
-  const tree = syntaxTree(state);
+  if (!tree || tree.length < state.doc.length) return null;
   const diagnostics: Diagnostic[] = [];
 
   for (const doc of documentNodes(tree)) {
@@ -257,7 +268,52 @@ export function validateYamlDocument(state: EditorState, lookup: SchemaLookup): 
   }
 }
 
+/** Pause between lint passes that each advance an unfinished parse by `PARSE_BUDGET_MS`. */
+const PARSE_RETRY_MS = 50;
+
+/**
+ * Lint source: while the parse is unfinished it keeps its own current diagnostics (already
+ * mapped through edits) instead of clearing them, and retries shortly. Each pass advances
+ * the shared parse, so large documents finish even past the background parser's look-ahead.
+ */
+export function k8sYamlLintSource(
+  lookup: SchemaLookup,
+  {
+    parse = (state: EditorState) => ensureSyntaxTree(state, state.doc.length, PARSE_BUDGET_MS),
+    retry = (view: EditorView) =>
+      setTimeout(() => {
+        if (view.dom.isConnected) forceLinting(view);
+      }, PARSE_RETRY_MS),
+  }: { parse?: (state: EditorState) => Tree | null; retry?: (view: EditorView) => void } = {},
+) {
+  const own = new WeakSet<Diagnostic>();
+  return (view: EditorView): Diagnostic[] => {
+    const diagnostics = validateYamlDocument(view.state, lookup, parse(view.state));
+    if (diagnostics) {
+      for (const d of diagnostics) own.add(d);
+      return diagnostics;
+    }
+    retry(view);
+    const kept: Diagnostic[] = [];
+    forEachDiagnostic(view.state, (d, from, to) => {
+      if (!own.has(d)) return;
+      const moved = { ...d, from, to };
+      own.add(moved);
+      kept.push(moved);
+    });
+    return kept;
+  };
+}
+
+/** Re-lint when the background parser finishes a tree the last pass could not use. */
+export function lintWhenParsed(update: ViewUpdate): boolean {
+  return (
+    syntaxTree(update.startState) !== syntaxTree(update.state) &&
+    syntaxTreeAvailable(update.state, update.state.doc.length)
+  );
+}
+
 /** CodeMirror linter that validates against schemas returned by `lookup`. */
 export function k8sYamlLinter(lookup: SchemaLookup) {
-  return linter((view) => validateYamlDocument(view.state, lookup), { delay: 300 });
+  return linter(k8sYamlLintSource(lookup), { delay: 300, needsRefresh: lintWhenParsed });
 }

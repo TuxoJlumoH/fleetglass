@@ -1,13 +1,23 @@
 import { describe, it, expect } from "vitest";
+import { setDiagnostics } from "@codemirror/lint";
+import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
 import { yaml } from "@codemirror/lang-yaml";
-import { validateYamlDocument } from "./yamlLinter";
+import { k8sYamlLintSource, lintWhenParsed, validateYamlDocument } from "./yamlLinter";
 import { fixtureLookup } from "./__fixtures__/schemas";
 import type { SchemaLookup } from "./types";
 
-function lint(doc: string, lookup: SchemaLookup = fixtureLookup) {
+/** A state plus its complete, synchronously parsed tree, whatever the machine's load. */
+function parsedState(doc: string) {
   const state = EditorState.create({ doc, extensions: [yaml()] });
-  return validateYamlDocument(state, lookup);
+  return { state, tree: yaml().language.parser.parse(doc) };
+}
+
+function lint(doc: string, lookup: SchemaLookup = fixtureLookup) {
+  const { state, tree } = parsedState(doc);
+  const diagnostics = validateYamlDocument(state, lookup, tree);
+  if (!diagnostics) throw new Error("linter rejected a complete tree");
+  return diagnostics;
 }
 
 function messages(doc: string, lookup?: SchemaLookup): string[] {
@@ -46,6 +56,13 @@ spec:
 describe("yamlLinter", () => {
   it("returns no diagnostics for a valid Deployment", () => {
     expect(messages(VALID_DEPLOYMENT)).toEqual([]);
+  });
+
+  it("reports nothing (null) until the parse covers the whole document", () => {
+    const { state } = parsedState(VALID_DEPLOYMENT.replace("  template:", "  bogus: 1\n  template:"));
+    const partial = parsedState(VALID_DEPLOYMENT.slice(0, 120)).tree;
+    expect(validateYamlDocument(state, fixtureLookup, partial)).toBeNull();
+    expect(validateYamlDocument(state, fixtureLookup, null)).toBeNull();
   });
 
   it("returns no diagnostics without a schema, for any content", () => {
@@ -261,5 +278,46 @@ spec:
       );
       expect(messages(doc)).toEqual([]);
     });
+  });
+});
+
+describe("k8sYamlLintSource", () => {
+  it("keeps only its own diagnostics, mapped through edits, while the parse is unfinished, and retries", () => {
+    const doc = VALID_DEPLOYMENT.replace("replicas: 3", "replicas: lots");
+    const view = new EditorView({ doc, extensions: [yaml()], parent: document.body });
+    let complete = true;
+    const retries: EditorView[] = [];
+    const source = k8sYamlLintSource(fixtureLookup, {
+      parse: (state) => (complete ? yaml().language.parser.parse(state.doc.toString()) : null),
+      retry: (v) => retries.push(v),
+    });
+
+    const fresh = source(view);
+    expect(fresh.map((d) => d.message)).toEqual(['Invalid type for "replicas": expected integer, got string']);
+    const foreign = { from: 0, to: 3, severity: "info" as const, message: "other linter" };
+    view.dispatch(setDiagnostics(view.state, [...fresh, foreign]));
+    expect(retries).toEqual([]);
+
+    complete = false;
+    view.dispatch({ changes: { from: 0, insert: "# x\n" } });
+    const kept = source(view);
+    expect(kept.map((d) => [d.message, d.from])).toEqual([[fresh[0]?.message, (fresh[0]?.from ?? 0) + 4]]);
+    expect(retries).toEqual([view]);
+
+    // Kept diagnostics stay "own", so a second unfinished pass keeps them again.
+    view.dispatch(setDiagnostics(view.state, [...kept, foreign]));
+    expect(source(view).map((d) => d.message)).toEqual([fresh[0]?.message]);
+
+    complete = true;
+    expect(source(view).map((d) => d.message)).toEqual([fresh[0]?.message]);
+    expect(retries).toHaveLength(2);
+    view.destroy();
+  });
+
+  it("asks for a relint only when the tree changed and is complete", () => {
+    const state = EditorState.create({ doc: VALID_DEPLOYMENT, extensions: [yaml()] });
+    const update = (start: EditorState, end: EditorState) =>
+      ({ startState: start, state: end }) as unknown as ViewUpdate;
+    expect(lintWhenParsed(update(state, state))).toBe(false);
   });
 });
