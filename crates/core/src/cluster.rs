@@ -5154,11 +5154,7 @@ mod tests {
         ));
     }
 
-    #[tokio::test]
-    #[cfg_attr(
-        windows,
-        ignore = "Windows timer resolution (~15.6ms) stretches the 2ms writer sleeps past the 250ms window"
-    )]
+    #[tokio::test(start_paused = true)]
     async fn subscription_batches_rapid_updates_to_at_most_10_per_sec() {
         let manager = dummy_manager(DEFAULT_IDLE_TIMEOUT);
         let store = manager.get_or_create_store("c1", "Pod");
@@ -5188,8 +5184,8 @@ mod tests {
         writer.await.unwrap();
 
         assert!(
-            !deltas.is_empty() && deltas.len() <= 4,
-            "expected 1..=4 batched deltas over 250ms, got {}",
+            (2..=3).contains(&deltas.len()),
+            "expected 2..=3 batched deltas over 250ms virtual time, got {}",
             deltas.len()
         );
         assert_eq!(deltas.last().unwrap().page.total, 50);
@@ -5200,7 +5196,7 @@ mod tests {
             if store.ref_count() == 0 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            tokio::task::yield_now().await;
         }
         assert_eq!(store.ref_count(), 0);
     }
