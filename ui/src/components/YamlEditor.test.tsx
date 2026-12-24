@@ -12,6 +12,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { CompletionContext } from "@codemirror/autocomplete";
 import { useSettingsStore } from "../stores/settings";
+import { yaml } from "@codemirror/lang-yaml";
 import { validateYamlDocument } from "../schema/yamlLinter";
 import { createK8sCompletionSource } from "../schema/yamlAutocomplete";
 import { getK8sHoverTooltip } from "../schema/yamlHover";
@@ -147,7 +148,7 @@ spec:
       doc: deploymentYaml,
       extensions: getYamlEditorExtensions({ schemaLookup: fixtureLookup }),
     });
-    const diagnostics = validateYamlDocument(state, fixtureLookup);
+    const diagnostics = validateYamlDocument(state, fixtureLookup, yaml().language.parser.parse(deploymentYaml)) ?? [];
     expect(diagnostics.map((d) => d.message)).toEqual(['Unknown field "unknownSpecField" in spec']);
     expect(diagnostics[0]?.severity).toBe("warning");
   });
