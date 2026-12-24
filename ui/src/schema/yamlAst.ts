@@ -15,6 +15,14 @@ export interface YamlContext {
 }
 
 /** Strips one pair of matching surrounding quotes. */
+/** Plain-scalar node names: `Literal`, plus the typed ones of @lezer/yaml >= 1.1's core-schema dialect. */
+const PLAIN_SCALARS = new Set(["Literal", "IntLiteral", "FloatLiteral", "BoolLiteral", "NullLiteral"]);
+
+/** `true` for an unquoted scalar, whatever type the parser inferred for it. */
+export function isPlainScalar(node: SyntaxNode): boolean {
+  return PLAIN_SCALARS.has(node.name);
+}
+
 export function unquote(text: string): string {
   const t = text.trim();
   if (t.length >= 2 && (t[0] === '"' || t[0] === "'") && t[t.length - 1] === t[0]) {
@@ -79,7 +87,7 @@ function docInfoOfMapping(mapping: SyntaxNode, docText: string): DocumentInfo {
     const key = pairKey(child, docText);
     const value = pairValue(child);
     if (!key || !value) continue;
-    if (value.name !== "Literal" && value.name !== "QuotedLiteral") continue;
+    if (!isPlainScalar(value) && value.name !== "QuotedLiteral") continue;
     const text = unquote(docText.slice(value.from, value.to));
     if (key.text === "kind") info.kind = text;
     if (key.text === "apiVersion") info.apiVersion = text;
