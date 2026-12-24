@@ -528,11 +528,7 @@ impl SchemaCache {
 /// GETs an API server path (with optional query string), reading at most
 /// [`MAX_DOCUMENT_BYTES`].
 async fn get_bounded(client: &kube::Client, path: &str) -> Result<Vec<u8>, SchemaError> {
-    // `Request::get` appends `/{leaf}` verbatim, which keeps a pre-encoded query string.
-    let (dir, leaf) = path.rsplit_once('/').unwrap_or(("", path));
-    let req = kube::core::Request::new(dir)
-        .get(leaf, &kube::api::GetParams::default())
-        .map_err(|e| SchemaError::BadDocument(e.to_string()))?;
+    let req = crate::api_get(path).map_err(|e| SchemaError::BadDocument(e.to_string()))?;
     let stream = client
         .request_stream(req)
         .await

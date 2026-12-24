@@ -43,6 +43,15 @@ pub mod terminal;
 
 pub use error::{Error, Result};
 
+/// A GET request for `path_and_query`, an API server path whose query string is already
+/// encoded. `kube::core::Request::get` percent-encodes its name segment (kube 5.3), so it
+/// would turn `?` into `%3F`.
+pub(crate) fn api_get(path_and_query: &str) -> Result<http::Request<Vec<u8>>, kube::Error> {
+    http::Request::get(path_and_query)
+        .body(Vec::new())
+        .map_err(|e| kube::Error::BuildRequest(kube::core::request::Error::BuildRequest(e)))
+}
+
 /// Version of the core crate (and of the workspace).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -68,6 +77,15 @@ pub(crate) fn test_fixture(name: &str) -> std::path::PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn api_get_keeps_a_pre_encoded_query_string() {
+        let path = "/openapi/v3/apis/apps/v1?hash=AB12%2Fx&timeout=5s";
+        let req = super::api_get(path).unwrap();
+        assert_eq!(req.method(), http::Method::GET);
+        assert_eq!(req.uri().to_string(), path);
+        assert!(req.body().is_empty());
+    }
+
     use super::*;
 
     #[test]

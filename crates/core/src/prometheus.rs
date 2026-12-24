@@ -389,11 +389,7 @@ fn rfc3339(unix_seconds: i64) -> String {
 
 /// GETs `path` (an API server path with optional query string) and returns the body.
 async fn proxy_get(client: &kube::Client, path: &str) -> std::result::Result<String, kube::Error> {
-    // `Request::get` appends `/{name}` verbatim, which lets us keep a pre-encoded query string.
-    let (dir, leaf) = path.rsplit_once('/').unwrap_or(("", path));
-    let req = kube::core::Request::new(dir)
-        .get(leaf, &kube::api::GetParams::default())
-        .map_err(kube::Error::BuildRequest)?;
+    let req = crate::api_get(path)?;
     client.request_text(req).await
 }
 

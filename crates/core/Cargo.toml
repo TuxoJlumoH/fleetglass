@@ -19,6 +19,7 @@ specta = ["dep:specta"]
 
 [dependencies]
 kube.workspace = true
+http.workspace = true
 k8s-openapi.workspace = true
 tokio.workspace = true
 futures = "0.3"
