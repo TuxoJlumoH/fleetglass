@@ -7,6 +7,7 @@ import type { K8sJsonSchema, SchemaLookup } from "./types";
 import {
   documentInfo,
   documentNodes,
+  isPlainScalar,
   mergeAllOf,
   pairKey,
   pairValue,
@@ -32,7 +33,7 @@ function valueKind(node: SyntaxNode, docText: string): ValueKind {
   if (MAPPING.has(node.name)) return "mapping";
   if (SEQUENCE.has(node.name)) return "sequence";
   if (node.name === "QuotedLiteral" || node.name === "BlockLiteral") return "string";
-  if (node.name !== "Literal") return "unknown"; // anchors, aliases, tags, errors
+  if (!isPlainScalar(node)) return "unknown"; // anchors, aliases, tags, errors
   const text = docText.slice(node.from, node.to).trim();
   if (text === "" || text === "~" || text === "null" || text === "Null" || text === "NULL") {
     return "null";

@@ -25,7 +25,7 @@ path = "src/bin/gen_types.rs"
 
 # Tauri deps live here (not in [workspace.dependencies]) on purpose: only this crate uses them.
 [build-dependencies]
-tauri-build = { version = "2.7.4", features = [] }
+tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
 fleetglass-core = { workspace = true, features = ["specta"] }
@@ -36,7 +36,7 @@ serde.workspace = true
 tokio.workspace = true
 # Already in Cargo.lock via core and tauri; serializes the detached logs window target.
 serde_json = "1"
-tauri = { version = "2.12.5", features = [] }
+tauri = { version = "2.13.1", features = [] }
 # Release candidates: pinned exactly, upgraded deliberately (ADR 0001).
 specta = { version = "=2.0.0-rc.26" }
 specta-typescript = { version = "=0.0.13" }
